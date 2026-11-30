@@ -1,11 +1,11 @@
-# WeixinMP Tools Pro
+# WeixinMP Tools
 
-公众号内容工具集 · 桌面版（Tauri v2 + React），当前版本 **2.0.0**。
+公众号内容工具集 · 桌面版（Tauri v2 + React），当前版本 **2.0**。
 
 ## 下载
 
 见 [Releases](https://github.com/SorakageMeiou/WeixinMPTools/releases/latest)：
-- `WeixinMP-Tools-Pro_2.0.0_x64-setup.exe` — 安装版（支持自动更新）
+- `WeixinMP-Tools_2.0_x64-setup.exe` — 安装版（支持自动更新）
 - 免安装单文件版随 Release 提供
 
 ## 功能
