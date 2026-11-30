@@ -8,6 +8,21 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum PngStrategy {
+    /// 自动转为 JPEG（体积更小，透明度丢失）
+    Auto,
+    /// 保持 PNG（保留透明度）
+    Keep,
+}
+
+impl Default for PngStrategy {
+    fn default() -> Self {
+        PngStrategy::Keep
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CompressConfig {
@@ -18,6 +33,9 @@ pub struct CompressConfig {
     /// 公众号高清大图优化：若宽度超过 1080px，按 Lanczos3 等比缩放到 1080px 宽，避免微信后台二次暴力压缩
     #[serde(default)]
     pub keep_hd_1080: bool,
+    /// 原格式为 PNG 时的策略
+    #[serde(default)]
+    pub png_strategy: PngStrategy,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq)]
@@ -105,11 +123,20 @@ fn compress_one(path: &Path, cfg: &CompressConfig) -> Result<(PathBuf, u64, u64)
     }
 
     let (target_fmt, ext) = match cfg.format {
-        TargetFormat::Jpg => (ImageFormat::Jpeg, "jpg"),
-        TargetFormat::WebP => (ImageFormat::WebP, "webp"),
+        TargetFormat::Jpg => (ImageFormat::Jpeg, "jpg".to_string()),
+        TargetFormat::WebP => (ImageFormat::WebP, "webp".to_string()),
         TargetFormat::Original => {
-            let e = path.extension().and_then(|s| s.to_str()).unwrap_or("png");
-            (detected_fmt, e)
+            let e = path
+                .extension()
+                .and_then(|s| s.to_str())
+                .unwrap_or("png")
+                .to_ascii_lowercase();
+            // PNG 策略：auto 时转 JPEG 换体积，keep 时保留 PNG 与透明度
+            if detected_fmt == ImageFormat::Png && cfg.png_strategy == PngStrategy::Auto {
+                (ImageFormat::Jpeg, "jpg".to_string())
+            } else {
+                (detected_fmt, e)
+            }
         }
     };
 

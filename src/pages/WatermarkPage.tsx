@@ -1,26 +1,47 @@
 import React, { useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { Droplets, FolderOpen, Save } from "lucide-react";
-import { runWatermark, type WatermarkPosition } from "../api/tauri";
+import { join } from "@tauri-apps/api/path";
+import { Droplets, FolderOpen, Save, Image as ImageIcon, Type, Layers } from "lucide-react";
+import {
+  runWatermark,
+  type WatermarkKind,
+  type WatermarkPosition,
+} from "../api/tauri";
 import { useSettingsStore } from "../stores/useSettingsStore";
 
 const POSITIONS: { key: WatermarkPosition; label: string }[] = [
-  { key: "center", label: "居中" },
   { key: "top-left", label: "左上" },
+  { key: "top-center", label: "上中" },
   { key: "top-right", label: "右上" },
+  { key: "center-left", label: "左中" },
+  { key: "center", label: "居中" },
+  { key: "center-right", label: "右中" },
   { key: "bottom-left", label: "左下" },
+  { key: "bottom-center", label: "下中" },
   { key: "bottom-right", label: "右下" },
   { key: "tile", label: "满屏平铺" },
 ];
 
+const FONTS = ["微软雅黑", "宋体", "黑体", "Arial", "Times New Roman"];
 const PRESET_COLORS = ["#ffffff", "#000000", "#e2e8f0", "#ef4444", "#f59e0b"];
+
+const fileStem = (p: string) => {
+  const base = p.split(/[\\/]/).pop() ?? "image";
+  return base.replace(/\.[^.]+$/, "");
+};
 
 export const WatermarkPage: React.FC = () => {
   const { watermarkText, watermarkSize, watermarkOpacity, update } = useSettingsStore();
+  const [kind, setKind] = useState<WatermarkKind>("text");
   const [position, setPosition] = useState<WatermarkPosition>("bottom-right");
   const [color, setColor] = useState("#ffffff");
+  const [fontFamily, setFontFamily] = useState(FONTS[0]);
+  const [rotation, setRotation] = useState(0);
+  const [imageScale, setImageScale] = useState(0.2);
   const [imagePath, setImagePath] = useState<string | null>(null);
+  const [logoPath, setLogoPath] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -32,24 +53,40 @@ export const WatermarkPage: React.FC = () => {
     if (typeof selected === "string") setImagePath(selected);
   };
 
+  const pickLogo = async () => {
+    const selected = await open({
+      multiple: false,
+      filters: [{ name: "水印图片", extensions: ["png", "jpg", "jpeg", "webp"] }],
+    });
+    if (typeof selected === "string") setLogoPath(selected);
+  };
+
+  const baseRequest = (input: string, output: string) => ({
+    inputPath: input,
+    outputPath: output,
+    kind,
+    text: watermarkText,
+    fontSize: watermarkSize,
+    opacity: watermarkOpacity,
+    position,
+    color,
+    fontFamily,
+    imagePath: kind === "image" ? logoPath : null,
+    imageScale,
+    rotation,
+  });
+
   const handleExport = async () => {
     if (!imagePath) return;
+    const ext = "png";
     const outPath = await save({
-      defaultPath: "watermarked.png",
-      filters: [{ name: "PNG 图片", extensions: ["png"] }],
+      defaultPath: `${fileStem(imagePath)}_watermarked.${ext}`,
+      filters: [{ name: "PNG 图片", extensions: [ext] }],
     });
     if (!outPath) return;
     setBusy(true);
     try {
-      const saved = await runWatermark({
-        inputPath: imagePath,
-        outputPath: outPath,
-        text: watermarkText,
-        fontSize: watermarkSize,
-        opacity: watermarkOpacity,
-        position,
-        color,
-      });
+      const saved = await runWatermark(baseRequest(imagePath, outPath));
       setStatus(`水印导出成功: ${saved}`);
     } catch (e) {
       setStatus(`导出失败: ${String(e)}`);
@@ -58,29 +95,163 @@ export const WatermarkPage: React.FC = () => {
     }
   };
 
+  const handleBatch = async () => {
+    const files = await open({
+      multiple: true,
+      filters: [{ name: "图片", extensions: ["jpg", "jpeg", "png", "webp"] }],
+    });
+    const list = Array.isArray(files) ? files : typeof files === "string" ? [files] : [];
+    if (list.length === 0) return;
+    const dir = await open({ directory: true, title: "选择批量输出文件夹" });
+    if (typeof dir !== "string") return;
+    setBusy(true);
+    setStatus(`批量处理中 0 / ${list.length}`);
+    let ok = 0;
+    try {
+      for (let i = 0; i < list.length; i += 1) {
+        const out = await join(dir, `${fileStem(list[i])}_watermarked.png`);
+        await runWatermark(baseRequest(list[i], out));
+        ok += 1;
+        setStatus(`批量处理中 ${ok} / ${list.length}`);
+      }
+      setStatus(`批量水印完成：${ok} / ${list.length} 张 → ${dir}`);
+    } catch (e) {
+      setStatus(`批量处理中断（已成功 ${ok} 张）: ${String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const previewPositionClass: Record<Exclude<WatermarkPosition, "tile">, string> = {
-    center: "items-center justify-center",
     "top-left": "items-start justify-start p-5",
+    "top-center": "items-start justify-center p-5",
     "top-right": "items-start justify-end p-5",
+    "center-left": "items-center justify-start p-5",
+    center: "items-center justify-center",
+    "center-right": "items-center justify-end p-5",
     "bottom-left": "items-end justify-start p-5",
+    "bottom-center": "items-end justify-center p-5",
     "bottom-right": "items-end justify-end p-5",
   };
 
   return (
     <div className="h-full flex gap-5">
-      <div className="w-80 shrink-0 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl p-5 space-y-4 overflow-y-auto">
+      <div className="w-[21rem] shrink-0 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl p-5 space-y-3.5 overflow-y-auto">
         <h2 className="text-lg font-bold flex items-center gap-2">
           <Droplets className="w-5 h-5 text-sky-500" /> 添加水印
         </h2>
 
-        <div>
-          <label className="text-xs font-medium block mb-1">水印文字</label>
-          <input
-            value={watermarkText}
-            onChange={(e) => update("watermarkText", e.target.value)}
-            className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-zinc-700 bg-transparent text-sm"
-          />
+        {/* 水印类型 */}
+        <div className="grid grid-cols-2 gap-2">
+          {(
+            [
+              ["text", "文字水印", Type],
+              ["image", "图片水印", ImageIcon],
+            ] as const
+          ).map(([v, label, Icon]) => (
+            <button
+              key={v}
+              onClick={() => setKind(v)}
+              className={`py-2 rounded-lg text-xs font-medium border flex items-center justify-center gap-1.5 ${
+                kind === v
+                  ? "border-sky-500 bg-sky-50 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300"
+                  : "border-slate-200 dark:border-zinc-700"
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" /> {label}
+            </button>
+          ))}
         </div>
+
+        {kind === "text" ? (
+          <>
+            <div>
+              <label className="text-xs font-medium block mb-1">水印文字</label>
+              <input
+                value={watermarkText}
+                onChange={(e) => update("watermarkText", e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-zinc-700 bg-transparent text-sm"
+              />
+            </div>
+
+            <div>
+              <label className="text-xs font-medium block mb-1">字体</label>
+              <select
+                value={fontFamily}
+                onChange={(e) => setFontFamily(e.target.value)}
+                className="w-full px-2 py-2 rounded-lg border border-slate-300 dark:border-zinc-700 bg-transparent text-xs"
+              >
+                {FONTS.map((f) => (
+                  <option key={f} value={f}>
+                    {f}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="text-xs font-medium block mb-1.5">文字颜色</label>
+              <div className="flex items-center gap-2">
+                {PRESET_COLORS.map((c) => (
+                  <button
+                    key={c}
+                    onClick={() => setColor(c)}
+                    className={`w-6 h-6 rounded-full border-2 ${
+                      color === c ? "border-sky-500 scale-110" : "border-slate-300 dark:border-zinc-600"
+                    }`}
+                    style={{ backgroundColor: c }}
+                  />
+                ))}
+                <input
+                  type="color"
+                  value={color}
+                  onChange={(e) => setColor(e.target.value)}
+                  className="w-7 h-7 rounded cursor-pointer bg-transparent"
+                />
+              </div>
+            </div>
+
+            <div>
+              <div className="flex justify-between text-xs mb-1">
+                <span>字号</span>
+                <span>{watermarkSize} px</span>
+              </div>
+              <input
+                type="range"
+                min={16}
+                max={120}
+                value={watermarkSize}
+                onChange={(e) => update("watermarkSize", Number(e.target.value))}
+                className="w-full accent-sky-500"
+              />
+            </div>
+          </>
+        ) : (
+          <>
+            <button
+              onClick={() => void pickLogo()}
+              className="w-full py-2 rounded-lg border border-dashed border-slate-300 dark:border-zinc-700 text-xs flex items-center justify-center gap-1.5"
+            >
+              <ImageIcon className="w-3.5 h-3.5" />
+              {logoPath ? fileStem(logoPath) : "选择水印图片 (建议透明 PNG)"}
+            </button>
+            <div>
+              <div className="flex justify-between text-xs mb-1">
+                <span>相对原图宽度</span>
+                <span>{Math.round(imageScale * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min={0.05}
+                max={1}
+                step={0.01}
+                value={imageScale}
+                onChange={(e) => setImageScale(Number(e.target.value))}
+                className="w-full accent-sky-500"
+              />
+            </div>
+          </>
+        )}
 
         <div>
           <label className="text-xs font-medium block mb-1.5">水印位置</label>
@@ -102,38 +273,17 @@ export const WatermarkPage: React.FC = () => {
         </div>
 
         <div>
-          <label className="text-xs font-medium block mb-1.5">文字颜色</label>
-          <div className="flex items-center gap-2">
-            {PRESET_COLORS.map((c) => (
-              <button
-                key={c}
-                onClick={() => setColor(c)}
-                className={`w-6 h-6 rounded-full border-2 ${
-                  color === c ? "border-sky-500 scale-110" : "border-slate-300 dark:border-zinc-600"
-                }`}
-                style={{ backgroundColor: c }}
-              />
-            ))}
-            <input
-              type="color"
-              value={color}
-              onChange={(e) => setColor(e.target.value)}
-              className="w-7 h-7 rounded cursor-pointer bg-transparent"
-            />
-          </div>
-        </div>
-
-        <div>
           <div className="flex justify-between text-xs mb-1">
-            <span>字号</span>
-            <span>{watermarkSize} px</span>
+            <span>旋转角度</span>
+            <span>{rotation}°</span>
           </div>
           <input
             type="range"
-            min={16}
-            max={120}
-            value={watermarkSize}
-            onChange={(e) => update("watermarkSize", Number(e.target.value))}
+            min={0}
+            max={360}
+            step={5}
+            value={rotation}
+            onChange={(e) => setRotation(Number(e.target.value))}
             className="w-full accent-sky-500"
           />
         </div>
@@ -155,19 +305,36 @@ export const WatermarkPage: React.FC = () => {
         </div>
 
         <button
-          onClick={pickImage}
+          onClick={() => void pickImage()}
           className="w-full py-2.5 rounded-xl bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-900 text-sm font-medium flex items-center justify-center gap-1.5"
         >
-          <FolderOpen className="w-4 h-4" /> 选择图片
+          <FolderOpen className="w-4 h-4" /> {imagePath ? "重新选择图片" : "选择图片"}
         </button>
 
         <button
-          disabled={!imagePath || busy}
-          onClick={handleExport}
+          disabled={!imagePath || busy || (kind === "image" && !logoPath)}
+          onClick={() => void handleExport()}
           className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-sm font-semibold flex items-center justify-center gap-1.5"
         >
           <Save className="w-4 h-4" /> {busy ? "处理中..." : "处理并保存"}
         </button>
+
+        <button
+          disabled={busy || (kind === "image" && !logoPath)}
+          onClick={() => void handleBatch()}
+          className="w-full py-2.5 rounded-xl border border-dashed border-slate-300 dark:border-zinc-700 hover:border-emerald-500 disabled:opacity-40 text-xs font-medium flex items-center justify-center gap-1.5"
+        >
+          <Layers className="w-4 h-4" /> 批量添加水印
+        </button>
+
+        {imagePath && (
+          <button
+            onClick={() => void revealItemInDir(imagePath)}
+            className="w-full text-[11px] text-slate-500 hover:text-sky-600"
+          >
+            在资源管理器中打开原图
+          </button>
+        )}
 
         {status && <p className="text-xs text-slate-500 break-all">{status}</p>}
       </div>
@@ -183,18 +350,32 @@ export const WatermarkPage: React.FC = () => {
             {position === "tile" ? (
               <div
                 className="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3 place-items-center select-none font-bold"
-                style={{ fontSize: `${Math.max(14, watermarkSize * 0.6)}px`, color, opacity: watermarkOpacity }}
+                style={{
+                  fontSize: `${Math.max(14, watermarkSize * 0.6)}px`,
+                  color,
+                  opacity: watermarkOpacity,
+                  fontFamily,
+                }}
               >
                 {Array.from({ length: 9 }).map((_, idx) => (
-                  <span key={idx}>{watermarkText}</span>
+                  <span key={idx} style={{ transform: `rotate(${rotation}deg)` }}>
+                    {kind === "text" ? watermarkText : "LOGO"}
+                  </span>
                 ))}
               </div>
             ) : (
               <div
                 className={`pointer-events-none absolute inset-0 flex font-bold select-none ${previewPositionClass[position]}`}
-                style={{ fontSize: `${watermarkSize}px`, color, opacity: watermarkOpacity }}
+                style={{
+                  fontSize: `${watermarkSize}px`,
+                  color,
+                  opacity: watermarkOpacity,
+                  fontFamily,
+                }}
               >
-                {watermarkText}
+                <span style={{ transform: `rotate(${rotation}deg)` }}>
+                  {kind === "text" ? watermarkText : "LOGO"}
+                </span>
               </div>
             )}
           </div>

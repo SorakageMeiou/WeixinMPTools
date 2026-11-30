@@ -38,7 +38,7 @@ interface SidebarProps {
 
 const AUTHOR_GITHUB = "https://github.com/SorakageMeiou";
 
-const MENU_ITEMS: { key: PageKey; label: string; icon: React.FC<{ className?: string }> }[] = [
+export const MENU_ITEMS: { key: PageKey; label: string; icon: React.FC<{ className?: string }> }[] = [
   { key: "stitch", label: "长图拼接", icon: Combine },
   { key: "split", label: "长图切图", icon: Scissors },
   { key: "card", label: "配图美化", icon: Palette },

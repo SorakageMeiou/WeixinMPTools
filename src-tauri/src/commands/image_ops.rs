@@ -1,8 +1,9 @@
 use crate::core::compress::{compress_batch, CompressConfig, CompressProgress, CompressSummary};
 use crate::core::image_utils::{
-    apply_watermark, beautify_card, convert_batch, crop_and_save, list_supported_images,
-    resize_batch, split_long_image, BatchResult, BeautifyCardRequest, ResizeRequest,
-    SplitImageRequest, SplitImageResult, WatermarkRequest,
+    apply_watermark, beautify_card, collect_images_recursive, convert_batch, crop_and_save,
+    crop_batch, list_supported_images, resize_batch, split_long_image, BatchResult,
+    BeautifyCardRequest, CropBatchRequest, ResizeRequest, SplitImageRequest, SplitImageResult,
+    WatermarkRequest,
 };
 use crate::core::stitch::{stitch_images, CropRect, StitchInput, StitchResult};
 use std::path::{Path, PathBuf};
@@ -47,11 +48,32 @@ pub async fn run_stitch(input: StitchInput) -> Result<StitchResult, String> {
 }
 
 #[tauri::command]
-pub async fn run_convert_batch(files: Vec<String>, target_ext: String) -> Result<BatchResult, String> {
+pub async fn run_convert_batch(
+    files: Vec<String>,
+    target_ext: String,
+    quality: Option<u8>,
+) -> Result<BatchResult, String> {
     let paths: Vec<PathBuf> = files.into_iter().map(PathBuf::from).collect();
-    tokio::task::spawn_blocking(move || convert_batch(&paths, &target_ext))
+    tokio::task::spawn_blocking(move || convert_batch(&paths, &target_ext, quality.unwrap_or(90)))
         .await
         .map_err(|e| format!("格式转换异常: {e}"))
+}
+
+#[tauri::command]
+pub async fn run_crop_batch(request: CropBatchRequest) -> Result<BatchResult, String> {
+    tokio::task::spawn_blocking(move || crop_batch(&request))
+        .await
+        .map_err(|e| format!("批量裁剪异常: {e}"))?
+}
+
+#[tauri::command]
+pub fn list_images_recursive(dir: String) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    collect_images_recursive(Path::new(&dir), &mut out)?;
+    Ok(out
+        .into_iter()
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect())
 }
 
 #[tauri::command]

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { tempDir, join } from "@tauri-apps/api/path";
-import { FolderOpen, Smartphone, Save, Zap } from "lucide-react";
+import { FolderOpen, Smartphone, Save, Zap, Layers } from "lucide-react";
 import { ImageCropperModal } from "../components/ImageCropperModal";
 import { runStitch, type CropRect, type StitchResult } from "../api/tauri";
 import { useSettingsStore } from "../stores/useSettingsStore";
@@ -12,43 +12,81 @@ interface SlotState {
   crop: CropRect | null;
 }
 
+const fileStem = (p: string) => {
+  const base = p.split(/[\\/]/).pop() ?? "image";
+  return base.replace(/\.[^.]+$/, "");
+};
+
 export const StitchPage: React.FC = () => {
-  const { stitchWidth, stitchSpacing, update } = useSettingsStore();
+  const {
+    stitchWidth,
+    stitchCustomWidth,
+    stitchAlign,
+    stitchBg,
+    stitchFormat,
+    stitchSpacing,
+    update,
+  } = useSettingsStore();
+
   const [topSlot, setTopSlot] = useState<SlotState | null>(null);
-  const [botSlot, setBotSlot] = useState<SlotState | null>(null);
-  const [cropTarget, setCropTarget] = useState<{ mode: "top" | "bot"; path: string } | null>(null);
+  const [botSlots, setBotSlots] = useState<SlotState[]>([]);
+  const [cropTarget, setCropTarget] = useState<{
+    mode: "top" | "bot";
+    index: number;
+    path: string;
+  } | null>(null);
   const [phoneMask, setPhoneMask] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [resultInfo, setResultInfo] = useState<StitchResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [batchInfo, setBatchInfo] = useState<string | null>(null);
 
-  const pickImage = async (mode: "top" | "bot") => {
+  const buildInput = (top: SlotState, bot: SlotState, outputPath: string) => ({
+    topPath: top.path,
+    topCrop: top.crop,
+    botPath: bot.path,
+    botCrop: bot.crop,
+    widthMode: stitchWidth,
+    customWidth: stitchWidth === "custom" ? Number(stitchCustomWidth) || 1080 : null,
+    spacing: stitchSpacing,
+    align: stitchAlign,
+    bg: stitchBg,
+    outputPath,
+  });
+
+  const pickTop = async () => {
     const selected = await open({
       multiple: false,
       filters: [{ name: "图片", extensions: ["jpg", "jpeg", "png", "webp", "bmp"] }],
     });
-    if (typeof selected === "string") {
-      setCropTarget({ mode, path: selected });
+    if (typeof selected === "string") setCropTarget({ mode: "top", index: -1, path: selected });
+  };
+
+  const pickBottoms = async () => {
+    const selected = await open({
+      multiple: true,
+      filters: [{ name: "图片", extensions: ["jpg", "jpeg", "png", "webp", "bmp"] }],
+    });
+    const list = Array.isArray(selected) ? selected : typeof selected === "string" ? [selected] : [];
+    if (list.length === 0) return;
+    if (list.length === 1) {
+      setCropTarget({ mode: "bot", index: 0, path: list[0] });
+    } else {
+      // 批量：直接铺开，裁剪可后续单张点击触发
+      setBotSlots(list.map((p) => ({ path: p, crop: null })));
     }
   };
 
-  const handlePreviewStitch = async (t = topSlot, b = botSlot) => {
-    if (!t || !b) return;
+  const handlePreview = async () => {
+    const bot = botSlots[0];
+    if (!topSlot || !bot) return;
     setBusy(true);
     setError(null);
     try {
       const tmp = await tempDir();
       const previewPath = await join(tmp, "weixin_mp_stitch_preview.png");
-      const res = await runStitch({
-        topPath: t.path,
-        topCrop: t.crop,
-        botPath: b.path,
-        botCrop: b.crop,
-        widthMode: stitchWidth,
-        spacing: stitchSpacing,
-        outputPath: previewPath,
-      });
+      const res = await runStitch(buildInput(topSlot, bot, previewPath));
       setResultInfo(res);
       setPreviewUrl(`${convertFileSrc(res.outputPath)}?t=${Date.now()}`);
     } catch (e) {
@@ -59,24 +97,20 @@ export const StitchPage: React.FC = () => {
   };
 
   const handleSave = async () => {
-    if (!topSlot || !botSlot) return;
+    const bot = botSlots[0];
+    if (!topSlot || !bot) return;
+    const ext = stitchFormat === "jpg" ? "jpg" : "png";
     const outPath = await save({
-      defaultPath: "stitched_cover.png",
-      filters: [{ name: "PNG 图片", extensions: ["png"] }],
+      defaultPath: `stitched_cover.${ext}`,
+      filters: [
+        { name: ext === "jpg" ? "JPEG 图片" : "PNG 图片", extensions: [ext] },
+      ],
     });
     if (!outPath) return;
     setBusy(true);
     setError(null);
     try {
-      const res = await runStitch({
-        topPath: topSlot.path,
-        topCrop: topSlot.crop,
-        botPath: botSlot.path,
-        botCrop: botSlot.crop,
-        widthMode: stitchWidth,
-        spacing: stitchSpacing,
-        outputPath: outPath,
-      });
+      const res = await runStitch(buildInput(topSlot, bot, outPath));
       setResultInfo(res);
     } catch (e) {
       setError(String(e));
@@ -85,8 +119,31 @@ export const StitchPage: React.FC = () => {
     }
   };
 
+  const handleBatch = async () => {
+    if (!topSlot || botSlots.length < 2) return;
+    const dir = await open({ directory: true, title: "选择批量输出文件夹" });
+    if (typeof dir !== "string") return;
+    setBusy(true);
+    setError(null);
+    setBatchInfo(null);
+    try {
+      const ext = stitchFormat === "jpg" ? "jpg" : "png";
+      let ok = 0;
+      for (const bot of botSlots) {
+        const outPath = await join(dir, `${fileStem(bot.path)}_stitched.${ext}`);
+        await runStitch(buildInput(topSlot, bot, outPath));
+        ok += 1;
+      }
+      setBatchInfo(`批量拼接完成：${ok} / ${botSlots.length} 张，输出至 ${dir}`);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   useEffect(() => {
-    const onOpen = () => void pickImage("top");
+    const onOpen = () => void pickTop();
     const onSave = () => void handleSave();
     window.addEventListener("mp-shortcut-open", onOpen);
     window.addEventListener("mp-shortcut-save", onSave);
@@ -96,55 +153,165 @@ export const StitchPage: React.FC = () => {
     };
   });
 
+  const btnBase = "py-2 rounded-lg text-xs font-medium border transition";
+
   return (
     <div className="h-full flex gap-5">
-      <div className="w-80 shrink-0 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl p-5 flex flex-col gap-5 overflow-y-auto">
+      <div className="w-[21rem] shrink-0 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl p-5 flex flex-col gap-4 overflow-y-auto">
         <div>
           <h2 className="text-lg font-bold">长图拼接工作台</h2>
           <p className="text-xs text-slate-500 mt-1">公众号头图 (2.35:1) + 次图 (1:1) 无损拼接</p>
         </div>
 
-        {(
-          [
-            { mode: "top" as const, title: "上方图 (2.35:1)", slot: topSlot },
-            { mode: "bot" as const, title: "下方图 (1:1)", slot: botSlot },
-          ] as const
-        ).map(({ mode, title, slot }) => (
-          <div
-            key={mode}
-            className="p-3.5 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200 dark:border-zinc-700/60 space-y-2.5"
+        {/* 图片选择 */}
+        <div className="space-y-2">
+          <span className="text-sm font-semibold block">图片选择</span>
+          <button
+            onClick={() => void pickTop()}
+            className="w-full py-2 px-3 rounded-lg bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-900 text-xs font-medium flex items-center justify-center gap-1.5"
           >
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-semibold">{title}</span>
-              <span className={`text-xs ${slot ? "text-emerald-600" : "text-slate-400"}`}>
-                {slot ? "已就绪" : "未设置"}
-              </span>
+            <FolderOpen className="w-3.5 h-3.5" />
+            上方图 (2.35:1) {topSlot ? "· 已就绪" : ""}
+          </button>
+          <button
+            onClick={() => void pickBottoms()}
+            className="w-full py-2 px-3 rounded-lg bg-slate-100 dark:bg-zinc-800 text-xs font-medium flex items-center justify-center gap-1.5 border border-slate-200 dark:border-zinc-700"
+          >
+            <Layers className="w-3.5 h-3.5" />
+            下方图 (1:1){botSlots.length > 0 ? ` · 已选 ${botSlots.length} 张` : ""}
+          </button>
+          {botSlots.length > 1 && (
+            <div className="max-h-24 overflow-y-auto space-y-1 text-[11px] text-slate-500">
+              {botSlots.map((s, i) => (
+                <button
+                  key={s.path + i}
+                  onClick={() => setCropTarget({ mode: "bot", index: i, path: s.path })}
+                  className="w-full text-left truncate hover:text-emerald-600"
+                >
+                  {i + 1}. {fileStem(s.path)} {s.crop ? "· 已裁剪" : ""}
+                </button>
+              ))}
             </div>
-            <button
-              onClick={() => pickImage(mode)}
-              className="w-full py-2 px-3 rounded-lg bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-900 text-xs font-medium flex items-center justify-center gap-1.5 hover:opacity-90"
-            >
-              <FolderOpen className="w-3.5 h-3.5" /> 选择并裁剪图片
-            </button>
-          </div>
-        ))}
+          )}
+        </div>
 
+        {/* 输出设置 */}
         <div className="space-y-3">
-          <span className="text-sm font-semibold block">输出基准宽度</span>
-          <div className="grid grid-cols-2 gap-2">
-            {(["max", "min"] as const).map((m) => (
-              <button
-                key={m}
-                onClick={() => update("stitchWidth", m)}
-                className={`py-2 rounded-lg text-xs font-medium border ${
-                  stitchWidth === m
-                    ? "border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
-                    : "border-slate-200 dark:border-zinc-700"
-                }`}
-              >
-                {m === "max" ? "较宽基准 (推荐)" : "较窄基准"}
-              </button>
-            ))}
+          <span className="text-sm font-semibold block">输出设置</span>
+
+          <div>
+            <div className="text-xs mb-1">输出宽度</div>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  ["max", "较宽"],
+                  ["min", "较窄"],
+                  ["custom", "自定义"],
+                ] as const
+              ).map(([v, label]) => (
+                <button
+                  key={v}
+                  onClick={() => update("stitchWidth", v)}
+                  className={`${btnBase} ${
+                    stitchWidth === v
+                      ? "border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                      : "border-slate-200 dark:border-zinc-700"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {stitchWidth === "custom" && (
+              <div className="mt-2 flex items-center gap-2">
+                <input
+                  type="number"
+                  min={200}
+                  max={10000}
+                  value={stitchCustomWidth}
+                  onChange={(e) => update("stitchCustomWidth", Number(e.target.value))}
+                  className="w-24 px-2 py-1 rounded-md border border-slate-200 dark:border-zinc-700 bg-transparent text-xs"
+                />
+                <span className="text-xs text-slate-500">px</span>
+                {stitchCustomWidth > 10000 && (
+                  <span className="text-[11px] text-red-500">宽度过大会占用大量内存</span>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div>
+            <div className="text-xs mb-1">下方图对齐</div>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  ["center", "居中"],
+                  ["left", "左对齐"],
+                  ["right", "右对齐"],
+                ] as const
+              ).map(([v, label]) => (
+                <button
+                  key={v}
+                  onClick={() => update("stitchAlign", v)}
+                  className={`${btnBase} ${
+                    stitchAlign === v
+                      ? "border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                      : "border-slate-200 dark:border-zinc-700"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <div className="text-xs mb-1">背景</div>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  ["white", "白色"],
+                  ["black", "黑色"],
+                  ["transparent", "透明"],
+                ] as const
+              ).map(([v, label]) => (
+                <button
+                  key={v}
+                  onClick={() => update("stitchBg", v)}
+                  className={`${btnBase} ${
+                    stitchBg === v
+                      ? "border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                      : "border-slate-200 dark:border-zinc-700"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <div className="text-xs mb-1">输出格式</div>
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  ["png", "PNG"],
+                  ["jpg", "JPEG"],
+                ] as const
+              ).map(([v, label]) => (
+                <button
+                  key={v}
+                  onClick={() => update("stitchFormat", v)}
+                  className={`${btnBase} ${
+                    stitchFormat === v
+                      ? "border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                      : "border-slate-200 dark:border-zinc-700"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div>
@@ -165,19 +332,27 @@ export const StitchPage: React.FC = () => {
 
         <div className="mt-auto space-y-2.5">
           <button
-            disabled={!topSlot || !botSlot || busy}
-            onClick={() => handlePreviewStitch()}
+            disabled={!topSlot || botSlots.length !== 1 || busy}
+            onClick={() => void handlePreview()}
             className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-sm font-semibold flex items-center justify-center gap-1.5"
           >
             <Zap className="w-4 h-4" /> {busy ? "处理中..." : "立即拼接预览"}
           </button>
           <button
-            disabled={!topSlot || !botSlot || busy}
-            onClick={handleSave}
+            disabled={!topSlot || botSlots.length !== 1 || busy}
+            onClick={() => void handleSave()}
             className="w-full py-2.5 rounded-xl bg-slate-200 dark:bg-zinc-800 hover:opacity-90 disabled:opacity-40 text-sm font-medium flex items-center justify-center gap-1.5"
           >
-            <Save className="w-4 h-4" /> 导出保存 PNG
+            <Save className="w-4 h-4" /> 导出保存 {stitchFormat.toUpperCase()}
           </button>
+          <button
+            disabled={!topSlot || botSlots.length < 2 || busy}
+            onClick={() => void handleBatch()}
+            className="w-full py-2.5 rounded-xl border border-dashed border-slate-300 dark:border-zinc-700 hover:border-emerald-500 disabled:opacity-40 text-xs font-medium flex items-center justify-center gap-1.5"
+          >
+            <Layers className="w-4 h-4" /> 批量拼接 {botSlots.length > 1 ? `(${botSlots.length} 张)` : ""}
+          </button>
+          {batchInfo && <p className="text-xs text-emerald-600 break-all">{batchInfo}</p>}
           {error && <p className="text-xs text-red-500 break-all">{error}</p>}
         </div>
       </div>
@@ -237,10 +412,29 @@ export const StitchPage: React.FC = () => {
             const next = { path: cropTarget.path, crop };
             if (cropTarget.mode === "top") {
               setTopSlot(next);
-              if (botSlot) void handlePreviewStitch(next, botSlot);
+              const bot = botSlots[0];
+              if (bot && botSlots.length === 1) {
+                void (async () => {
+                  setBusy(true);
+                  try {
+                    const tmp = await tempDir();
+                    const p = await join(tmp, "weixin_mp_stitch_preview.png");
+                    const res = await runStitch(buildInput(next, bot, p));
+                    setResultInfo(res);
+                    setPreviewUrl(`${convertFileSrc(res.outputPath)}?t=${Date.now()}`);
+                  } catch (e) {
+                    setError(String(e));
+                  } finally {
+                    setBusy(false);
+                  }
+                })();
+              }
             } else {
-              setBotSlot(next);
-              if (topSlot) void handlePreviewStitch(topSlot, next);
+              setBotSlots((prev) => {
+                const copy = [...prev];
+                copy[cropTarget.index] = next;
+                return copy;
+              });
             }
             setCropTarget(null);
           }}

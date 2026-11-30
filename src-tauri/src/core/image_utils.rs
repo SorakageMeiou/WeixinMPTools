@@ -35,21 +35,65 @@ pub struct ResizeRequest {
     pub value2: Option<f64>,
 }
 
+#[derive(Debug, Clone, Copy, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum WmKind {
+    Text,
+    Image,
+}
+
+impl Default for WmKind {
+    fn default() -> Self {
+        WmKind::Text
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WatermarkRequest {
     pub input_path: String,
     pub output_path: String,
+    /// text | image
+    #[serde(default)]
+    pub kind: WmKind,
+    #[serde(default)]
     pub text: String,
     pub font_size: f32,
     pub opacity: f32,
-    /// "center" | "top-left" | "top-right" | "bottom-left" | "bottom-right" | "tile"
+    /// "top-left"|"top-center"|"top-right"|"center-left"|"center"|"center-right"
+    /// |"bottom-left"|"bottom-center"|"bottom-right"|"tile"
     #[serde(default = "default_wm_position")]
     pub position: String,
     /// 十六进制颜色，例如 "#ffffff"
     #[serde(default = "default_wm_color")]
     pub color: String,
     pub font_path: Option<String>,
+    /// 字体族名：微软雅黑 / 宋体 / 黑体 / Arial / Times New Roman
+    #[serde(default)]
+    pub font_family: Option<String>,
+    /// 图片水印路径
+    #[serde(default)]
+    pub image_path: Option<String>,
+    /// 图片水印宽度占原图比例（0.02~1.0）
+    #[serde(default)]
+    pub image_scale: Option<f32>,
+    /// 旋转角度（0~360，顺时针）
+    #[serde(default)]
+    pub rotation: Option<f32>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CropBatchRequest {
+    pub dir: String,
+    /// free | 1:1 | 4:3 | 16:9 | 3:2 | 2:3 | 9:16 | 2.35:1 | custom
+    pub ratio: String,
+    #[serde(default)]
+    pub custom_w: Option<u32>,
+    #[serde(default)]
+    pub custom_h: Option<u32>,
+    #[serde(default)]
+    pub recursive: Option<bool>,
 }
 
 fn default_wm_position() -> String {
@@ -119,10 +163,11 @@ pub fn list_supported_images(dir: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(result)
 }
 
-pub fn convert_batch(files: &[PathBuf], target_ext: &str) -> BatchResult {
+pub fn convert_batch(files: &[PathBuf], target_ext: &str, quality: u8) -> BatchResult {
     let succeeded = AtomicUsize::new(0);
     let failed = AtomicUsize::new(0);
     let lower = target_ext.to_ascii_lowercase();
+    let q = quality.clamp(1, 100);
 
     files.par_iter().for_each(|path| {
         let res = (|| -> Result<(), String> {
@@ -131,13 +176,15 @@ pub fn convert_batch(files: &[PathBuf], target_ext: &str) -> BatchResult {
             match lower.as_str() {
                 "jpg" | "jpeg" => {
                     let rgb = flatten_to_rgb(&img);
-                    rgb.save_with_format(&out_path, ImageFormat::Jpeg)
-                        .map_err(|e| e.to_string())?;
+                    let mut buf = Vec::new();
+                    let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf, q);
+                    enc.encode_image(&rgb).map_err(|e| e.to_string())?;
+                    fs::write(&out_path, buf).map_err(|e| e.to_string())?;
                 }
                 "webp" => {
                     let rgb = flatten_to_rgb(&img);
                     let (w, h) = rgb.dimensions();
-                    let encoded = webp::Encoder::from_rgb(rgb.as_raw(), w, h).encode(90.0);
+                    let encoded = webp::Encoder::from_rgb(rgb.as_raw(), w, h).encode(q as f32);
                     fs::write(&out_path, &*encoded).map_err(|e| e.to_string())?;
                 }
                 "bmp" => {
@@ -247,10 +294,36 @@ pub fn resize_batch(req: &ResizeRequest) -> Result<BatchResult, String> {
     })
 }
 
-fn find_system_font(custom: &Option<String>) -> Result<Vec<u8>, String> {
+fn font_family_candidates(family: &str) -> Vec<PathBuf> {
+    let f = family.trim().to_ascii_lowercase();
+    let names: Vec<&str> = if f.contains("雅黑") || f.contains("yahei") {
+        vec!["msyh.ttc", "msyhbd.ttc"]
+    } else if f.contains("宋") || f.contains("sung") {
+        vec!["simsun.ttc", "simsunb.ttf"]
+    } else if f.contains("黑") || f.contains("hei") {
+        vec!["simhei.ttf", "msyh.ttc"]
+    } else if f.contains("楷") || f.contains("kai") {
+        vec!["simkai.ttf", "msyh.ttc"]
+    } else if f.contains("times") {
+        vec!["times.ttf", "timesbd.ttf"]
+    } else if f.contains("arial") {
+        vec!["arial.ttf", "arialbd.ttf"]
+    } else {
+        vec!["msyh.ttc"]
+    };
+    names
+        .into_iter()
+        .map(|n| PathBuf::from(format!("C:\\Windows\\Fonts\\{n}")))
+        .collect()
+}
+
+fn find_system_font(custom: &Option<String>, family: &Option<String>) -> Result<Vec<u8>, String> {
     let mut candidates: Vec<PathBuf> = Vec::new();
     if let Some(p) = custom {
         candidates.push(PathBuf::from(p));
+    }
+    if let Some(fam) = family {
+        candidates.extend(font_family_candidates(fam));
     }
     candidates.extend([
         PathBuf::from("C:\\Windows\\Fonts\\msyh.ttc"),
@@ -272,55 +345,228 @@ fn find_system_font(custom: &Option<String>) -> Result<Vec<u8>, String> {
     Err("未找到可用的系统字体文件，请在水印设置中指定 .ttf/.otf 字体路径".to_string())
 }
 
-pub fn apply_watermark(req: &WatermarkRequest) -> Result<String, String> {
-    let mut base = image::open(Path::new(&req.input_path))
-        .map_err(|e| e.to_string())?
+/// 生成文字水印图章（透明底），由调用方负责旋转与叠加
+fn text_stamp(
+    text: &str,
+    font_data: &[u8],
+    font_size: f32,
+    color: Rgba<u8>,
+) -> Result<RgbaImage, String> {
+    let font = FontRef::try_from_slice(font_data).map_err(|e| format!("字体解析失败: {e}"))?;
+    let scale = PxScale::from(font_size.clamp(8.0, 240.0));
+    let (tw, th) = text_size(scale, &font, text);
+    if tw == 0 || th == 0 {
+        return Err("水印文字为空".to_string());
+    }
+    let pad = 4u32;
+    let mut stamp = RgbaImage::from_pixel(tw + pad * 2, th + pad * 2, Rgba([0, 0, 0, 0]));
+    draw_text_mut(&mut stamp, color, pad as i32, pad as i32, scale, &font, text);
+    Ok(stamp)
+}
+
+/// 生成图片水印图章：按原图宽度比例缩放，并整体施加透明度
+fn image_stamp(
+    path: &str,
+    base_width: u32,
+    image_scale: f32,
+    opacity: f32,
+) -> Result<RgbaImage, String> {
+    let src = image::open(Path::new(path))
+        .map_err(|e| format!("水印图片读取失败: {e}"))?
         .to_rgba8();
+    let (sw, sh) = src.dimensions();
+    if sw == 0 || sh == 0 {
+        return Err("水印图片尺寸无效".to_string());
+    }
+    let target_w = ((base_width as f32) * image_scale.clamp(0.02, 1.0))
+        .round()
+        .max(1.0) as u32;
+    let target_h = ((sh as f64) * (target_w as f64) / (sw as f64)).round().max(1.0) as u32;
+    let mut resized = resize_lanczos3(src, target_w, target_h)?;
+    let a = opacity.clamp(0.02, 1.0);
+    for px in resized.pixels_mut() {
+        px[3] = ((px[3] as f32) * a).round() as u8;
+    }
+    Ok(resized)
+}
 
-    let font_data = find_system_font(&req.font_path)?;
-    let font = FontRef::try_from_slice(&font_data).map_err(|e| format!("字体解析失败: {e}"))?;
-    let scale = PxScale::from(req.font_size.clamp(12.0, 240.0));
+fn rotate_stamp(stamp: RgbaImage, degrees: f32) -> RgbaImage {
+    let deg = degrees.rem_euclid(360.0);
+    if deg < 0.5 {
+        return stamp;
+    }
+    let rad = deg.to_radians();
+    imageproc::geometric_transformations::rotate_about_center(
+        &stamp,
+        rad,
+        imageproc::geometric_transformations::Interpolation::Bilinear,
+        Rgba([0, 0, 0, 0]),
+    )
+}
 
-    let (tw, th) = text_size(scale, &font, &req.text);
-    let [r, g, b] = parse_hex_rgb(&req.color);
-    let alpha = (req.opacity.clamp(0.05, 1.0) * 255.0).round() as u8;
-    let color = Rgba([r, g, b, alpha]);
+fn overlay_stamp(base: &mut RgbaImage, stamp: &RgbaImage, position: &str) {
+    let (w, h) = base.dimensions();
+    let (sw, sh) = stamp.dimensions();
+    let pad: i64 = 24;
 
-    let w = base.width() as i32;
-    let h = base.height() as i32;
-    let tw_i = tw as i32;
-    let th_i = th as i32;
-    let pad = 28i32;
-
-    if req.position == "tile" {
-        let step_x = (tw_i + 120).max(160);
-        let step_y = (th_i + 110).max(120);
+    if position == "tile" {
+        let step_x = (sw as i64 + 120).max(160);
+        let step_y = (sh as i64 + 110).max(120);
         let mut row = 0;
         let mut y = pad;
-        while y < h {
+        while y < h as i64 {
             let offset = if row % 2 == 1 { step_x / 2 } else { 0 };
             let mut x = pad - offset;
-            while x < w {
-                draw_text_mut(&mut base, color, x, y, scale, &font, &req.text);
+            while x < w as i64 {
+                imageops::overlay(base, stamp, x, y);
                 x += step_x;
             }
             y += step_y;
             row += 1;
         }
-    } else {
-        let (x, y) = match req.position.as_str() {
-            "top-left" => (pad, pad),
-            "top-right" => ((w - tw_i - pad).max(0), pad),
-            "bottom-left" => (pad, (h - th_i - pad).max(0)),
-            "bottom-right" => ((w - tw_i - pad).max(0), (h - th_i - pad).max(0)),
-            _ => ((w - tw_i) / 2, (h - th_i) / 2),
-        };
-        draw_text_mut(&mut base, color, x, y, scale, &font, &req.text);
+        return;
     }
+
+    let (x, y) = match position {
+        "top-left" => (pad, pad),
+        "top-center" => (((w as i64 - sw as i64) / 2).max(0), pad),
+        "top-right" => ((w as i64 - sw as i64 - pad).max(0), pad),
+        "center-left" => (pad, ((h as i64 - sh as i64) / 2).max(0)),
+        "center-right" => ((w as i64 - sw as i64 - pad).max(0), ((h as i64 - sh as i64) / 2).max(0)),
+        "bottom-left" => (pad, (h as i64 - sh as i64 - pad).max(0)),
+        "bottom-center" => (
+            ((w as i64 - sw as i64) / 2).max(0),
+            (h as i64 - sh as i64 - pad).max(0),
+        ),
+        "bottom-right" => (
+            (w as i64 - sw as i64 - pad).max(0),
+            (h as i64 - sh as i64 - pad).max(0),
+        ),
+        _ => (((w as i64 - sw as i64) / 2).max(0), ((h as i64 - sh as i64) / 2).max(0)),
+    };
+    imageops::overlay(base, stamp, x, y);
+}
+
+pub fn apply_watermark(req: &WatermarkRequest) -> Result<String, String> {
+    let mut base = image::open(Path::new(&req.input_path))
+        .map_err(|e| e.to_string())?
+        .to_rgba8();
+
+    let stamp = match req.kind {
+        WmKind::Image => {
+            let path = req
+                .image_path
+                .as_deref()
+                .ok_or_else(|| "请先选择水印图片".to_string())?;
+            image_stamp(
+                path,
+                base.width(),
+                req.image_scale.unwrap_or(0.22),
+                req.opacity.clamp(0.05, 1.0),
+            )?
+        }
+        WmKind::Text => {
+            if req.text.trim().is_empty() {
+                return Err("水印文字不能为空".to_string());
+            }
+            let font_data = find_system_font(&req.font_path, &req.font_family)?;
+            let [r, g, b] = parse_hex_rgb(&req.color);
+            let alpha = (req.opacity.clamp(0.05, 1.0) * 255.0).round() as u8;
+            text_stamp(&req.text, &font_data, req.font_size, Rgba([r, g, b, alpha]))?
+        }
+    };
+
+    let stamp = rotate_stamp(stamp, req.rotation.unwrap_or(0.0));
+    overlay_stamp(&mut base, &stamp, &req.position);
 
     base.save(Path::new(&req.output_path))
         .map_err(|e| e.to_string())?;
     Ok(req.output_path.clone())
+}
+
+/// 按固定比例批量居中裁剪：输出到 `cropped` 子目录
+pub fn crop_batch(req: &CropBatchRequest) -> Result<BatchResult, String> {
+    let (rw, rh) = match req.ratio.as_str() {
+        "free" => (0.0, 0.0),
+        "1:1" => (1.0, 1.0),
+        "4:3" => (4.0, 3.0),
+        "16:9" => (16.0, 9.0),
+        "3:2" => (3.0, 2.0),
+        "2:3" => (2.0, 3.0),
+        "9:16" => (9.0, 16.0),
+        "2.35:1" => (2.35, 1.0),
+        "custom" => (
+            req.custom_w.unwrap_or(16).max(1) as f64,
+            req.custom_h.unwrap_or(9).max(1) as f64,
+        ),
+        other => return Err(format!("不支持的裁剪比例: {other}")),
+    };
+    if rw <= 0.0 || rh <= 0.0 {
+        return Err("批量裁剪需要选择具体比例".to_string());
+    }
+    let target = rw / rh;
+
+    let dir_path = Path::new(&req.dir);
+    let mut files = list_supported_images(dir_path)?;
+    if req.recursive.unwrap_or(false) {
+        collect_images_recursive(dir_path, &mut files)?;
+    }
+    if files.is_empty() {
+        return Err("所选文件夹中没有可用图片".to_string());
+    }
+
+    let out_dir = dir_path.join("cropped");
+    fs::create_dir_all(&out_dir).map_err(|e| e.to_string())?;
+
+    let succeeded = AtomicUsize::new(0);
+    let failed = AtomicUsize::new(0);
+
+    files.par_iter().for_each(|path| {
+        let res = (|| -> Result<(), String> {
+            let img = image::open(path).map_err(|e| e.to_string())?;
+            let (w, h) = (img.width() as f64, img.height() as f64);
+            let (cw, ch) = if w / h > target {
+                ((h * target).round().max(1.0), h)
+            } else {
+                (w, (w / target).round().max(1.0))
+            };
+            let x = (((w - cw) / 2.0).round().max(0.0)) as u32;
+            let y = (((h - ch) / 2.0).round().max(0.0)) as u32;
+            let sub = img.crop_imm(x, y, cw as u32, ch as u32).to_rgba8();
+            let fname = path.file_name().ok_or("无效文件名")?;
+            sub.save(out_dir.join(fname)).map_err(|e| e.to_string())
+        })();
+        if res.is_ok() {
+            succeeded.fetch_add(1, Ordering::Relaxed);
+        } else {
+            failed.fetch_add(1, Ordering::Relaxed);
+        }
+    });
+
+    Ok(BatchResult {
+        succeeded: succeeded.load(Ordering::Relaxed),
+        failed: failed.load(Ordering::Relaxed),
+        output_dir: Some(out_dir.to_string_lossy().into_owned()),
+    })
+}
+
+/// 递归收集图片（用于「包含子目录」）
+pub fn collect_images_recursive(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
+    let entries = fs::read_dir(dir).map_err(|e| e.to_string())?;
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.is_dir() {
+            collect_images_recursive(&p, out)?;
+        } else if let Some(ext) = p.extension().and_then(|s| s.to_str()) {
+            if matches!(
+                ext.to_ascii_lowercase().as_str(),
+                "jpg" | "jpeg" | "png" | "webp" | "bmp"
+            ) {
+                out.push(p);
+            }
+        }
+    }
+    Ok(())
 }
 
 pub fn crop_and_save(

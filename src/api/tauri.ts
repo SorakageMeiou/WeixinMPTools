@@ -13,6 +13,8 @@ export interface CompressConfig {
   format: "Original" | "Jpg" | "WebP";
   stripExif: boolean;
   keepHd1080: boolean;
+  /** 原格式为 PNG 时：auto=自动转 JPEG，keep=保持 PNG */
+  pngStrategy: "auto" | "keep";
 }
 
 export interface CompressProgress {
@@ -32,13 +34,20 @@ export interface CompressSummary {
   lastOutputDir?: string | null;
 }
 
+export type StitchWidthMode = "max" | "min" | "custom";
+export type StitchAlign = "center" | "left" | "right";
+export type StitchBg = "white" | "black" | "transparent";
+
 export interface StitchInput {
   topPath: string;
   topCrop?: CropRect | null;
   botPath: string;
   botCrop?: CropRect | null;
-  widthMode: "max" | "min";
+  widthMode: StitchWidthMode;
+  customWidth?: number | null;
   spacing: number;
+  align: StitchAlign;
+  bg: StitchBg;
   outputPath: string;
 }
 
@@ -63,22 +72,44 @@ export interface ResizeRequest {
 }
 
 export type WatermarkPosition =
-  | "center"
   | "top-left"
+  | "top-center"
   | "top-right"
+  | "center-left"
+  | "center"
+  | "center-right"
   | "bottom-left"
+  | "bottom-center"
   | "bottom-right"
   | "tile";
+
+export type WatermarkKind = "text" | "image";
 
 export interface WatermarkRequest {
   inputPath: string;
   outputPath: string;
+  kind: WatermarkKind;
   text: string;
   fontSize: number;
   opacity: number;
   position: WatermarkPosition;
   color: string;
   fontPath?: string | null;
+  /** 微软雅黑 / 宋体 / 黑体 / Arial / Times New Roman */
+  fontFamily?: string | null;
+  imagePath?: string | null;
+  /** 图片水印宽度占原图比例 */
+  imageScale?: number | null;
+  /** 旋转角度 0~360 */
+  rotation?: number | null;
+}
+
+export interface CropBatchRequest {
+  dir: string;
+  ratio: string;
+  customW?: number | null;
+  customH?: number | null;
+  recursive?: boolean;
 }
 
 export interface SplitImageRequest {
@@ -107,6 +138,14 @@ export interface BeautifyCardRequest {
 export interface CoverExtractResult {
   coverUrl: string;
   savedPath: string;
+}
+
+export interface ArticleContent {
+  title: string;
+  account: string;
+  publishTime: string;
+  contentText: string;
+  contentHtml: string;
 }
 
 export interface LinkCheckItem {
@@ -167,14 +206,13 @@ export async function runStitch(input: StitchInput): Promise<StitchResult> {
 
 export async function runConvertBatch(
   files: string[],
-  targetExt: string
+  targetExt: string,
+  quality = 90
 ): Promise<BatchResult> {
-  return invoke<BatchResult>("run_convert_batch", { files, targetExt });
+  return invoke<BatchResult>("run_convert_batch", { files, targetExt, quality });
 }
 
-export async function runResizeBatch(
-  request: ResizeRequest
-): Promise<BatchResult> {
+export async function runResizeBatch(request: ResizeRequest): Promise<BatchResult> {
   return invoke<BatchResult>("run_resize_batch", { request });
 }
 
@@ -188,6 +226,10 @@ export async function runCropSave(
   outputPath: string
 ): Promise<string> {
   return invoke<string>("run_crop_save", { inputPath, crop, outputPath });
+}
+
+export async function runCropBatch(request: CropBatchRequest): Promise<BatchResult> {
+  return invoke<BatchResult>("run_crop_batch", { request });
 }
 
 export async function runSplitImage(
@@ -206,6 +248,10 @@ export async function listImagesInDir(dir: string): Promise<string[]> {
   return invoke<string[]>("list_images_in_dir", { dir });
 }
 
+export async function listImagesRecursive(dir: string): Promise<string[]> {
+  return invoke<string[]>("list_images_recursive", { dir });
+}
+
 export async function extractWechatCover(
   articleUrl: string,
   saveDir?: string
@@ -214,6 +260,10 @@ export async function extractWechatCover(
     articleUrl,
     saveDir,
   });
+}
+
+export async function fetchArticleContent(articleUrl: string): Promise<ArticleContent> {
+  return invoke<ArticleContent>("fetch_article_content", { articleUrl });
 }
 
 export async function checkArticleLinks(text: string): Promise<LinkCheckItem[]> {

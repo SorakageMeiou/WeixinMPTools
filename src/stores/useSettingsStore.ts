@@ -2,15 +2,27 @@ import { create } from "zustand";
 import { load, Store } from "@tauri-apps/plugin-store";
 
 export type ThemeMode = "system" | "light" | "dark";
+export type StitchWidthSetting = "max" | "min" | "custom";
+export type StitchAlignSetting = "center" | "left" | "right";
+export type StitchBgSetting = "white" | "black" | "transparent";
+export type Lang = "zh" | "en";
 
 export interface AppSettings {
   theme: ThemeMode;
+  language: Lang;
   uiScaling: number;
   watermarkText: string;
   watermarkSize: number;
   watermarkOpacity: number;
   compressQuality: number;
-  stitchWidth: "max" | "min";
+  compressPngStrategy: "auto" | "keep";
+  compressIncludeSubdirs: boolean;
+  convertQuality: number;
+  stitchWidth: StitchWidthSetting;
+  stitchCustomWidth: number;
+  stitchAlign: StitchAlignSetting;
+  stitchBg: StitchBgSetting;
+  stitchFormat: "png" | "jpg";
   stitchSpacing: number;
   manifestUrl: string;
   strictSignature: boolean;
@@ -18,12 +30,20 @@ export interface AppSettings {
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: "system",
+  language: "zh",
   uiScaling: 1.0,
   watermarkText: "@我的公众号",
   watermarkSize: 36,
   watermarkOpacity: 0.5,
   compressQuality: 85,
+  compressPngStrategy: "keep",
+  compressIncludeSubdirs: false,
+  convertQuality: 90,
   stitchWidth: "max",
+  stitchCustomWidth: 1080,
+  stitchAlign: "center",
+  stitchBg: "white",
+  stitchFormat: "png",
   stitchSpacing: 0,
   manifestUrl:
     "https://raw.githubusercontent.com/SorakageMeiou/WeixinMPTools/main/manifest.json",

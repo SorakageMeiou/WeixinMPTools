@@ -1,6 +1,6 @@
 {
     "schemaVersion":  1,
-    "updatedAt":  "2026-11-30T15:21:52Z",
+    "updatedAt":  "2026-12-01T01:10:00Z",
     "signatureHex":  "",
     "modules":  [
                     {
@@ -13,7 +13,7 @@
                         "fileName":  "onnxruntime.dll",
                         "sizeBytes":  17253176,
                         "sha256":  "0c42dc4e278f0968fdf9ebf1b1e54a74c657a9942e70803e453c91993451cf4c",
-                        "downloadUrl":  "https://github.com/SorakageMeiou/WeixinMPTools/releases/download/runtime-1.31/onnxruntime.dll"
+                        "downloadUrl":  "https://github.com/SorakageMeiou/WeixinMPTools/releases/download/assets-onnx-v1/onnxruntime.dll"
                     },
                     {
                         "id":  "ai-matting-u2netp",
@@ -25,7 +25,7 @@
                         "fileName":  "u2netp.onnx",
                         "sizeBytes":  4574861,
                         "sha256":  "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8",
-                        "downloadUrl":  "https://github.com/SorakageMeiou/WeixinMPTools/releases/download/models-v1/u2netp.onnx"
+                        "downloadUrl":  "https://github.com/SorakageMeiou/WeixinMPTools/releases/download/assets-onnx-v1/u2netp.onnx"
                     }
                 ]
 }

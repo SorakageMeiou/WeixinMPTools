@@ -5,6 +5,7 @@ import { FilePlus2, FolderOpen, Play, Square, Trash2, Sparkles, ExternalLink } f
 import {
   cancelCompressTask,
   listImagesInDir,
+  listImagesRecursive,
   runCompressBatch,
   type CompressProgress,
   type CompressSummary,
@@ -18,7 +19,8 @@ function formatSize(bytes: number): string {
 }
 
 export const CompressPage: React.FC = () => {
-  const { compressQuality, update } = useSettingsStore();
+  const { compressQuality, compressPngStrategy, compressIncludeSubdirs, update } =
+    useSettingsStore();
   const [maxMb, setMaxMb] = useState(5.0);
   const [format, setFormat] = useState<"Original" | "Jpg" | "WebP">("Original");
   const [stripExif, setStripExif] = useState(true);
@@ -44,7 +46,9 @@ export const CompressPage: React.FC = () => {
   const addFolder = async () => {
     const dir = await open({ directory: true });
     if (typeof dir === "string") {
-      const imgs = await listImagesInDir(dir);
+      const imgs = compressIncludeSubdirs
+        ? await listImagesRecursive(dir)
+        : await listImagesInDir(dir);
       setFiles((prev) => Array.from(new Set([...prev, ...imgs])));
     }
   };
@@ -58,7 +62,14 @@ export const CompressPage: React.FC = () => {
     try {
       const res = await runCompressBatch(
         files,
-        { quality: compressQuality, maxMb, format, stripExif, keepHd1080 },
+        {
+          quality: compressQuality,
+          maxMb,
+          format,
+          stripExif,
+          keepHd1080,
+          pngStrategy: compressPngStrategy,
+        },
         (p) => setProgress(p)
       );
       setSummary(res);
@@ -163,6 +174,41 @@ export const CompressPage: React.FC = () => {
             ))}
           </div>
         </div>
+
+        <div>
+          <label className="text-xs font-medium block mb-1.5">PNG 处理策略</label>
+          <div className="grid grid-cols-2 gap-1.5">
+            {(
+              [
+                ["auto", "自动转 JPEG", "体积更小"],
+                ["keep", "保持 PNG", "保留透明"],
+              ] as const
+            ).map(([value, label, hint]) => (
+              <button
+                key={value}
+                onClick={() => update("compressPngStrategy", value)}
+                className={`py-1.5 rounded-lg text-xs font-medium border leading-tight ${
+                  compressPngStrategy === value
+                    ? "border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                    : "border-slate-200 dark:border-zinc-700"
+                }`}
+              >
+                <div>{label}</div>
+                <div className="text-[10px] opacity-70">{hint}</div>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <label className="flex items-center gap-2 text-sm cursor-pointer">
+          <input
+            type="checkbox"
+            checked={compressIncludeSubdirs}
+            onChange={(e) => update("compressIncludeSubdirs", e.target.checked)}
+            className="accent-emerald-600"
+          />
+          包含子目录
+        </label>
 
         <label className="flex items-center gap-2 text-sm cursor-pointer">
           <input

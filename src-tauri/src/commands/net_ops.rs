@@ -1,7 +1,15 @@
-use crate::core::net_tools::{check_dead_links, extract_cover, CoverExtractResult, LinkCheckItem};
+use crate::core::net_tools::{
+    check_dead_links, extract_article, extract_cover, ArticleContent, CoverExtractResult,
+    LinkCheckItem,
+};
 use crate::error::AppResult;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
+
+#[tauri::command]
+pub async fn fetch_article_content(article_url: String) -> AppResult<ArticleContent> {
+    extract_article(&article_url).await
+}
 
 #[tauri::command]
 pub async fn extract_wechat_cover(
