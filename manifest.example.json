@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-11-30T00:00:00Z",
+  "signatureHex": "REPLACE_WITH_ED25519_SIGNATURE_OF_CANONICAL_MODULES_JSON",
+  "modules": [
+    {
+      "id": "onnxruntime-win-x64",
+      "name": "ONNX Runtime 运行时 (Windows x64, 1.31)",
+      "description": "AI 抠图所需的本地推理运行时，约 16.5 MB；与 AI 模型配合下载，安装后完全离线运行。",
+      "version": "1.31.0",
+      "minAppVersion": "2.0.0",
+      "kind": "onnx_runtime",
+      "fileName": "onnxruntime.dll",
+      "sizeBytes": 17253176,
+      "sha256": "0c42dc4e278f0968fdf9ebf1b1e54a74c657a9942e70803e453c91993451cf4c",
+      "downloadUrl": "https://github.com/SorakageMeiou/WeixinMPTools/releases/download/runtime-1.31/onnxruntime.dll"
+    },
+    {
+      "id": "ai-matting-u2netp",
+      "name": "AI 智能抠图轻量模型 (U2NetP)",
+      "description": "约 4.7 MB 量化 ONNX 模型，下载后完全离线运行，适合公众号封面主体快速去背景。",
+      "version": "1.0.0",
+      "minAppVersion": "2.0.0",
+      "kind": "onnx_model",
+      "fileName": "u2netp.onnx",
+      "sizeBytes": 4700000,
+      "sha256": "REPLACE_WITH_REAL_FILE_SHA256_HEX",
+      "downloadUrl": "https://github.com/SorakageMeiou/WeixinMPTools/releases/download/models-v1/u2netp.onnx"
+    },
+    {
+      "id": "wasm-vintage-filters",
+      "name": "复古胶片滤镜扩展 (WASM 插件)",
+      "description": "安全隔离运行的可选图像处理插件，不访问本地文件系统与网络。",
+      "version": "1.0.0",
+      "minAppVersion": "2.0.0",
+      "kind": "wasm_plugin",
+      "fileName": "vintage_filters.wasm",
+      "sizeBytes": 185000,
+      "sha256": "REPLACE_WITH_REAL_FILE_SHA256_HEX",
+      "downloadUrl": "https://github.com/SorakageMeiou/WeixinMPTools/releases/download/plugins-v1/vintage_filters.wasm"
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+[package]
+name = "weixin-mp-tools"
+version = "2.0.0"
+description = "WeixinMP Tools v2.0 by SorakageMeiou"
+authors = ["SorakageMeiou"]
+edition = "2021"
+
+[lib]
+name = "weixin_mp_tools_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# Tauri v2 核心与插件
+tauri = { version = "2", features = ["protocol-asset"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+tauri-plugin-clipboard-manager = "2"
+tauri-plugin-store = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-updater = "2"
+
+# 异步、并发与错误处理
+tokio = { version = "1", features = ["full"] }
+rayon = "1.10"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+futures-util = "0.3"
+semver = "1"
+
+# 本地核心图像处理
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp"] }
+fast_image_resize = { version = "5", features = ["image"] }
+imageproc = "0.25"
+ab_glyph = "0.2"
+webp = "0.3"
+
+# 内置网络请求与页面解析
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream"] }
+scraper = "0.22"
+regex = "1"
+
+# 可选模块安全校验与沙箱运行时
+sha2 = "0.10"
+ed25519-dalek = "2"
+hex = "0.4"
+# 仅用于在加载前探测 onnxruntime.dll 版本，避免 ort 版本不匹配时 panic 退出
+libloading = "0.9"
+ort = { version = "2.0.0-rc.15", features = ["load-dynamic"] }
+wasmtime = "29"
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
