@@ -38,7 +38,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEFBQkUyMTE2NjM0QTlEODgKUldTSW5VcGpGaUcrcW43OU56azNsbStyV2htYlVBcmdtMngzU2ovbTRteUlIT3RPNUdNTCtIcDcK",
       "endpoints": [
-        "https://github.com/SorakageMeiou/WeixinMPTools/releases/latest/download/latest.json"
+        "https://raw.githubusercontent.com/SorakageMeiou/WeixinMPTools/main/latest.json"
       ]
     }
   }

@@ -154,7 +154,7 @@ fn updater_latest_json_is_valid() {
     let text = rt
         .block_on(async {
             client
-                .get("https://github.com/SorakageMeiou/WeixinMPTools/releases/latest/download/latest.json")
+                .get("https://raw.githubusercontent.com/SorakageMeiou/WeixinMPTools/main/latest.json")
                 .send()
                 .await?
                 .error_for_status()?
