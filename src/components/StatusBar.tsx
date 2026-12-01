@@ -1,6 +1,7 @@
 import React from "react";
 import { ScrollText, Keyboard, RefreshCw, Circle } from "lucide-react";
 import { useLogStore } from "../stores/useLogStore";
+import { useT } from "../i18n";
 
 interface StatusBarProps {
   pageLabel: string;
@@ -11,6 +12,11 @@ interface StatusBarProps {
   checking: boolean;
 }
 
+/** 对外只展示前两位版本号，例如 2.0.0 -> 2.0 */
+export function shortVersion(version: string): string {
+  return version.split(".").slice(0, 2).join(".");
+}
+
 export const StatusBar: React.FC<StatusBarProps> = ({
   pageLabel,
   version,
@@ -19,6 +25,7 @@ export const StatusBar: React.FC<StatusBarProps> = ({
   onCheckUpdate,
   checking,
 }) => {
+  const t = useT();
   const latest = useLogStore((s) => s.entries[0]);
   const barBtn =
     "px-2 py-1 rounded-md hover:bg-slate-200/70 dark:hover:bg-zinc-800 flex items-center gap-1 transition-colors";
@@ -33,20 +40,33 @@ export const StatusBar: React.FC<StatusBarProps> = ({
               : "fill-emerald-500 text-emerald-500"
           }`}
         />
-        {latest ? latest.message : "就绪"}
+        {latest ? latest.message : t("就绪", "Ready")}
       </span>
       <span className="text-slate-300 dark:text-zinc-700">|</span>
       <span>{pageLabel}</span>
       <div className="ml-auto flex items-center gap-1">
-        <span className="font-mono">v{version}</span>
-        <button onClick={onCheckUpdate} className={barBtn} title="检查更新">
-          <RefreshCw className={`w-3 h-3 ${checking ? "animate-spin" : ""}`} /> 检查更新
+        <span className="font-mono">v{shortVersion(version)}</span>
+        <button
+          onClick={onCheckUpdate}
+          className={barBtn}
+          title={t("检查更新", "Check for updates")}
+        >
+          <RefreshCw className={`w-3 h-3 ${checking ? "animate-spin" : ""}`} />{" "}
+          {t("检查更新", "Update")}
         </button>
-        <button onClick={onOpenLogs} className={barBtn} title="操作日志 (Ctrl+L)">
-          <ScrollText className="w-3 h-3" /> 日志
+        <button
+          onClick={onOpenLogs}
+          className={barBtn}
+          title={t("操作日志 (Ctrl+L)", "Activity log (Ctrl+L)")}
+        >
+          <ScrollText className="w-3 h-3" /> {t("日志", "Log")}
         </button>
-        <button onClick={onOpenHelp} className={barBtn} title="快捷键 (F1)">
-          <Keyboard className="w-3 h-3" /> 快捷键
+        <button
+          onClick={onOpenHelp}
+          className={barBtn}
+          title={t("快捷键 (F1)", "Shortcuts (F1)")}
+        >
+          <Keyboard className="w-3 h-3" /> {t("快捷键", "Shortcuts")}
         </button>
       </div>
     </div>

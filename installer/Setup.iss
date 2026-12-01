@@ -333,7 +333,7 @@ begin
 
   if not UninstallSilent() then
   begin
-    CfgDir := ExpandConstant('{userappdata}\com.weixinmptools.pro');
+    CfgDir := ExpandConstant('{userappdata}\com.weixinmptools.app');
     if DirExists(CfgDir) then
     begin
       if MsgBox('是否同时删除配置、缓存与已下载的可选模块？' + #13#10 +

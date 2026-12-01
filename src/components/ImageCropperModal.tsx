@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { Check, X } from "lucide-react";
 import type { CropRect } from "../api/tauri";
+import { useT } from "../i18n";
 
 interface ImageCropperModalProps {
   imagePath: string;
@@ -14,10 +15,11 @@ interface ImageCropperModalProps {
 export const ImageCropperModal: React.FC<ImageCropperModalProps> = ({
   imagePath,
   targetRatio,
-  title = "图片裁剪",
+  title,
   onConfirm,
   onCancel,
 }) => {
+  const t = useT();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const [naturalSize, setNaturalSize] = useState({ w: 0, h: 0 });
@@ -97,7 +99,7 @@ export const ImageCropperModal: React.FC<ImageCropperModalProps> = ({
     // 尺寸标签
     const realW = Math.round(rect.w / layout.scale);
     const realH = Math.round(rect.h / layout.scale);
-    const label = `${realW} × ${realH} ${targetRatio ? `(${targetRatio}:1)` : "(自由)"}`;
+    const label = `${realW} × ${realH} ${targetRatio ? `(${targetRatio}:1)` : t("(自由)", "(free)")}`;
     ctx.font = "bold 13px sans-serif";
     ctx.fillStyle = "#ffffff";
     ctx.fillText(label, rect.x + 6, Math.max(18, rect.y - 8));
@@ -159,9 +161,10 @@ export const ImageCropperModal: React.FC<ImageCropperModalProps> = ({
       <div className="bg-zinc-900 border border-zinc-700 rounded-2xl w-full max-w-5xl h-[85vh] flex flex-col overflow-hidden shadow-2xl">
         <div className="px-5 py-3.5 border-b border-zinc-800 flex items-center justify-between text-white">
           <div>
-            <h3 className="font-semibold">{title}</h3>
+            <h3 className="font-semibold">{title ?? t("图片裁剪", "Crop image")}</h3>
             <p className="text-xs text-zinc-400">
-              拖动方框移动位置 · 拖动右下角红点缩放 {targetRatio ? `(比例锁定 ${targetRatio}:1)` : "(自由比例)"}
+              {t("拖动方框移动位置 · 拖动右下角红点缩放", "Drag the box to move, drag the red handle to resize")}{" "}
+              {targetRatio ? `(${targetRatio}:1)` : t("(自由比例)", "(free ratio)")}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -169,13 +172,13 @@ export const ImageCropperModal: React.FC<ImageCropperModalProps> = ({
               onClick={onCancel}
               className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-sm flex items-center gap-1"
             >
-              <X className="w-4 h-4" /> 取消
+              <X className="w-4 h-4" /> {t("取消", "Cancel")}
             </button>
             <button
               onClick={handleConfirm}
               className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-sm font-medium flex items-center gap-1"
             >
-              <Check className="w-4 h-4" /> 确认裁剪
+              <Check className="w-4 h-4" /> {t("确认裁剪", "Crop")}
             </button>
           </div>
         </div>

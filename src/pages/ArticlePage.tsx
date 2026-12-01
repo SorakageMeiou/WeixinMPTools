@@ -19,6 +19,7 @@ import {
   type ArticleContent,
   type LinkCheckItem,
 } from "../api/tauri";
+import { useT } from "../i18n";
 
 /** 盘古之白：自动在中文与英文/数字之间插入空格 */
 function addCjkSpacing(text: string): string {
@@ -47,6 +48,7 @@ export function countWords(text: string) {
 type Tab = "extract" | "writer";
 
 export const ArticlePage: React.FC = () => {
+  const t = useT();
   const [tab, setTab] = useState<Tab>("extract");
   const [content, setContent] = useState("");
   const [checking, setChecking] = useState(false);
@@ -75,7 +77,7 @@ export const ArticlePage: React.FC = () => {
     const trimmed = url.trim();
     if (!trimmed) return;
     if (!/^https?:\/\//i.test(trimmed)) {
-      setFetchError("请输入以 http(s):// 开头的公众号文章链接");
+      setFetchError(t("请输入以 http(s):// 开头的公众号文章链接", "Please enter an article URL starting with http(s)://"));
       return;
     }
     setFetching(true);
@@ -85,7 +87,7 @@ export const ArticlePage: React.FC = () => {
       const res = await fetchArticleContent(trimmed);
       setArticle(res);
       setContent(res.contentText);
-      setNotice("正文抓取成功，可直接编辑或导出");
+      setNotice(t("正文抓取成功，可直接编辑或导出", "Fetched. You can edit or export now"));
     } catch (e) {
       setFetchError(String(e));
     } finally {
@@ -95,17 +97,17 @@ export const ArticlePage: React.FC = () => {
 
   const handlePangu = () => {
     setContent((prev) => addCjkSpacing(prev));
-    setNotice("已完成中英文与数字自动加空格");
+    setNotice(t("已完成中英文与数字自动加空格", "Spacing between CJK and Latin added"));
   };
 
   const handleCleanLines = () => {
     setContent((prev) => cleanParagraphs(prev));
-    setNotice("已清理多余空行与行尾空格");
+    setNotice(t("已清理多余空行与行尾空格", "Extra blank lines removed"));
   };
 
   const handleCopyAll = async () => {
     await writeText(content).catch(() => navigator.clipboard.writeText(content));
-    setNotice("正文已复制到剪贴板");
+    setNotice(t("正文已复制到剪贴板", "Copied to clipboard"));
   };
 
   const handleCheckLinks = async () => {
@@ -114,9 +116,9 @@ export const ArticlePage: React.FC = () => {
     try {
       const res = await checkArticleLinks(content);
       setLinks(res);
-      if (res.length === 0) setNotice("正文中未检测到 HTTP/HTTPS 链接");
+      if (res.length === 0) setNotice(t("正文中未检测到 HTTP/HTTPS 链接", "No HTTP/HTTPS links found"));
     } catch (e) {
-      setNotice(`检测失败: ${String(e)}`);
+      setNotice(t(`检测失败: ${String(e)}`, `Check failed: ${String(e)}`));
     } finally {
       setChecking(false);
     }
@@ -125,16 +127,16 @@ export const ArticlePage: React.FC = () => {
   const buildMarkdown = () => {
     const lines: string[] = [];
     if (article?.title) lines.push(`# ${article.title}`, "");
-    if (article?.account) lines.push(`> 公众号：${article.account}`);
-    if (article?.publishTime) lines.push(`> 发布时间：${article.publishTime}`);
+    if (article?.account) lines.push(`> ${t("公众号", "Account")}: ${article.account}`);
+    if (article?.publishTime) lines.push(`> ${t("发布时间", "Published")}: ${article.publishTime}`);
     if (article?.account || article?.publishTime) lines.push("");
-    if (url.trim()) lines.push(`原文链接：${url.trim()}`, "");
+    if (url.trim()) lines.push(`${t("原文链接", "Source")}: ${url.trim()}`, "");
     lines.push(content);
     return lines.join("\n");
   };
 
   const buildHtml = () => {
-    const title = article?.title || "公众号文章";
+    const title = article?.title || t("公众号文章", "WeChat article");
     const meta = [article?.account, article?.publishTime].filter(Boolean).join(" · ");
     const body =
       article?.contentHtml ||
@@ -171,7 +173,7 @@ ${body}
     });
     if (!path) return;
     await writeTextFile(path, payload);
-    setNotice(`已导出至: ${path}`);
+    setNotice(t(`已导出至: ${path}`, `Exported to: ${path}`));
   };
 
   const tabBtn = (key: Tab, label: string, Icon: typeof Globe) => (
@@ -187,15 +189,17 @@ ${body}
     </button>
   );
 
+  const wc = article ? countWords(article.contentText) : null;
+
   return (
     <div className="h-full flex flex-col gap-4 max-w-5xl mx-auto">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <h2 className="text-2xl font-bold flex items-center gap-2">
-          <FileText className="w-6 h-6 text-emerald-600" /> 文章助手
+          <FileText className="w-6 h-6 text-emerald-600" /> {t("文章助手", "Article assistant")}
         </h2>
         <div className="inline-flex p-1 rounded-2xl bg-slate-200/70 dark:bg-zinc-800 gap-1">
-          {tabBtn("extract", "内容提取", Globe)}
-          {tabBtn("writer", "排版工具", Sparkles)}
+          {tabBtn("extract", t("内容提取", "Extract"), Globe)}
+          {tabBtn("writer", t("排版工具", "Formatting"), Sparkles)}
         </div>
       </div>
 
@@ -208,7 +212,10 @@ ${body}
               onKeyDown={(e) => {
                 if (e.key === "Enter") void handleFetch();
               }}
-              placeholder="粘贴公众号文章链接 https://mp.weixin.qq.com/s/..."
+              placeholder={t(
+                "粘贴公众号文章链接 https://mp.weixin.qq.com/s/...",
+                "Paste article URL https://mp.weixin.qq.com/s/...",
+              )}
               className="flex-1 px-3 py-2 rounded-xl border border-slate-300 dark:border-zinc-700 bg-transparent text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
             <button
@@ -221,7 +228,7 @@ ${body}
               ) : (
                 <Download className="w-4 h-4" />
               )}
-              {fetching ? "抓取中..." : "抓取正文"}
+              {fetching ? t("抓取中...", "Fetching...") : t("抓取正文", "Fetch")}
             </button>
           </div>
 
@@ -230,24 +237,23 @@ ${body}
           {article && (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
               <div className="sm:col-span-3 px-3 py-2 rounded-lg bg-slate-50 dark:bg-zinc-950">
-                <span className="text-slate-400">标题</span>
+                <span className="text-slate-400">{t("标题", "Title")}</span>
                 <div className="font-semibold text-sm mt-0.5 break-all">{article.title || "—"}</div>
               </div>
               <div className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-zinc-950">
-                <span className="text-slate-400">公众号</span>
+                <span className="text-slate-400">{t("公众号", "Account")}</span>
                 <div className="mt-0.5 break-all">{article.account || "—"}</div>
               </div>
               <div className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-zinc-950">
-                <span className="text-slate-400">发布时间</span>
+                <span className="text-slate-400">{t("发布时间", "Published")}</span>
                 <div className="mt-0.5">{article.publishTime || "—"}</div>
               </div>
               <div className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-zinc-950">
-                <span className="text-slate-400">字数</span>
+                <span className="text-slate-400">{t("字数", "Words")}</span>
                 <div className="mt-0.5">
-                  {countWords(article.contentText).total} 字
+                  {wc?.total} {t("字", "words")}
                   <span className="text-slate-400">
-                    （中文 {countWords(article.contentText).cjk} / 英文词{" "}
-                    {countWords(article.contentText).words}）
+                    {t(`（中文 ${wc?.cjk} / 英文词 ${wc?.words}）`, `(CJK ${wc?.cjk} / Latin ${wc?.words})`)}
                   </span>
                 </div>
               </div>
@@ -257,11 +263,11 @@ ${body}
       )}
 
       <div className="flex gap-4 text-xs text-slate-500 font-mono bg-white dark:bg-zinc-900 px-4 py-2 rounded-xl border border-slate-200 dark:border-zinc-800 flex-wrap">
-        <span>字符: {stats.total}</span>
-        <span>去空: {stats.noSpace}</span>
-        <span>段落: {stats.paragraphs}</span>
-        <span>字数: {stats.wc.total}</span>
-        <span>预计阅读: {stats.readMinutes} 分钟</span>
+        <span>{t("字符", "Chars")}: {stats.total}</span>
+        <span>{t("去空", "No space")}: {stats.noSpace}</span>
+        <span>{t("段落", "Paras")}: {stats.paragraphs}</span>
+        <span>{t("字数", "Words")}: {stats.wc.total}</span>
+        <span>{t(`预计阅读: ${stats.readMinutes} 分钟`, `Read time: ${stats.readMinutes} min`)}</span>
       </div>
 
       <div className="flex items-center gap-2 flex-wrap">
@@ -270,21 +276,21 @@ ${body}
           onClick={handlePangu}
           className="px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 disabled:opacity-40 text-xs font-semibold flex items-center gap-1.5"
         >
-          <Wand2 className="w-3.5 h-3.5" /> 中英文自动加空格
+          <Wand2 className="w-3.5 h-3.5" /> {t("中英文自动加空格", "Add CJK spacing")}
         </button>
         <button
           disabled={!content.trim()}
           onClick={handleCleanLines}
           className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 disabled:opacity-40 text-xs font-semibold flex items-center gap-1.5"
         >
-          <Eraser className="w-3.5 h-3.5" /> 清理多余空行
+          <Eraser className="w-3.5 h-3.5" /> {t("清理多余空行", "Clean blank lines")}
         </button>
         <button
           disabled={!content.trim()}
           onClick={() => void handleCopyAll()}
           className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 disabled:opacity-40 text-xs font-semibold flex items-center gap-1.5"
         >
-          <Copy className="w-3.5 h-3.5" /> 复制全文
+          <Copy className="w-3.5 h-3.5" /> {t("复制全文", "Copy all")}
         </button>
         {tab === "writer" && (
           <button
@@ -292,7 +298,7 @@ ${body}
             onClick={() => void handleCheckLinks()}
             className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs font-semibold flex items-center gap-1.5"
           >
-            <Link2 className="w-3.5 h-3.5" /> {checking ? "并发检测中..." : "死链检测"}
+            <Link2 className="w-3.5 h-3.5" /> {checking ? t("并发检测中...", "Checking...") : t("死链检测", "Check dead links")}
           </button>
         )}
       </div>
@@ -300,7 +306,10 @@ ${body}
       <textarea
         value={content}
         onChange={(e) => setContent(e.target.value)}
-        placeholder="在此粘贴或撰写公众号文章内容，也可在上方填入文章链接自动抓取..."
+        placeholder={t(
+          "在此粘贴或撰写公众号文章内容，也可在上方填入文章链接自动抓取...",
+          "Paste or write article content, or fetch it from a URL above...",
+        )}
         className="flex-1 min-h-[200px] p-4 rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"
       />
 
@@ -310,21 +319,21 @@ ${body}
           onClick={() => void handleExport("md")}
           className="px-4 py-2.5 rounded-xl bg-slate-200 dark:bg-zinc-800 disabled:opacity-40 text-sm font-medium flex items-center gap-1.5"
         >
-          <Download className="w-4 h-4" /> 导出 Markdown
+          <Download className="w-4 h-4" /> {t("导出 Markdown", "Export Markdown")}
         </button>
         <button
           disabled={!content.trim()}
           onClick={() => void handleExport("html")}
           className="px-4 py-2.5 rounded-xl bg-slate-200 dark:bg-zinc-800 disabled:opacity-40 text-sm font-medium flex items-center gap-1.5"
         >
-          <Download className="w-4 h-4" /> 导出 HTML
+          <Download className="w-4 h-4" /> {t("导出 HTML", "Export HTML")}
         </button>
         <button
           disabled={!content.trim()}
           onClick={() => void handleExport("txt")}
           className="px-4 py-2.5 rounded-xl bg-slate-200 dark:bg-zinc-800 disabled:opacity-40 text-sm font-medium flex items-center gap-1.5"
         >
-          <Download className="w-4 h-4" /> 导出 TXT
+          <Download className="w-4 h-4" /> {t("导出 TXT", "Export TXT")}
         </button>
         {notice && <span className="text-xs text-slate-500 ml-2 break-all">{notice}</span>}
       </div>

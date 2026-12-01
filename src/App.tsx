@@ -8,6 +8,7 @@ import { ShortcutHelp } from "./components/ShortcutHelp";
 import { UpdateDialog, type UpdateInfo } from "./components/UpdateDialog";
 import { useSettingsStore } from "./stores/useSettingsStore";
 import { logEvent, useLogStore } from "./stores/useLogStore";
+import { useT } from "./i18n";
 import { StitchPage } from "./pages/StitchPage";
 import { SplitPage } from "./pages/SplitPage";
 import { CardPage } from "./pages/CardPage";
@@ -23,6 +24,7 @@ import { ModulesPage } from "./pages/ModulesPage";
 import { SettingsPage } from "./pages/SettingsPage";
 
 export const App: React.FC = () => {
+  const t = useT();
   const [activePage, setActivePage] = useState<PageKey>("stitch");
   const [version, setVersion] = useState("2.0");
   const [helpOpen, setHelpOpen] = useState(false);
@@ -34,42 +36,66 @@ export const App: React.FC = () => {
   const startupChecked = useRef(false);
 
   const initSettings = useSettingsStore((s) => s.init);
+  const hydrated = useSettingsStore((s) => s.hydrated);
   const togglePanel = useLogStore((s) => s.togglePanel);
+  const startupLogged = useRef(false);
+
+  // 设置（含语言）水合完成后再写启动日志，保证日志语言与界面一致
+  useEffect(() => {
+    if (!hydrated || startupLogged.current) return;
+    startupLogged.current = true;
+    logEvent("info", t("启动", "Startup"), t("WeixinMP Tools 已启动", "WeixinMP Tools started"));
+  }, [hydrated, t]);
 
   useEffect(() => {
     void initSettings();
     getVersion()
       .then((v) => setVersion(v))
       .catch(() => setVersion("2.0"));
-    logEvent("info", "启动", "WeixinMP Tools 已启动");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initSettings]);
 
-  const runUpdateCheck = useCallback(async (silent: boolean) => {
-    if (silent) {
-      setUpdateProgress("");
-    } else {
-      setCheckingUpdate(true);
-      logEvent("info", "更新", "正在检查远端更新...");
-    }
-    try {
-      const res = await check();
-      if (res) {
-        updateRef.current = res;
-        setUpdateInfo({
-          version: res.version,
-          currentVersion: res.currentVersion,
-          notes: res.body ?? null,
-        });
-        logEvent("info", "更新", `发现新版本 v${res.version}`);
-      } else if (!silent) {
-        logEvent("success", "更新", "当前已是最新版本");
+  const runUpdateCheck = useCallback(
+    async (silent: boolean) => {
+      if (silent) {
+        setUpdateProgress("");
+      } else {
+        setCheckingUpdate(true);
+        logEvent("info", t("更新", "Update"), t("正在检查远端更新...", "Checking for updates..."));
       }
-    } catch (e) {
-      logEvent("error", "更新", `检查更新失败: ${String(e)}`);
-    } finally {
-      if (!silent) setCheckingUpdate(false);
-    }
-  }, []);
+      try {
+        const res = await check();
+        if (res) {
+          updateRef.current = res;
+          setUpdateInfo({
+            version: res.version,
+            currentVersion: res.currentVersion,
+            notes: res.body ?? null,
+          });
+          logEvent(
+            "info",
+            t("更新", "Update"),
+            t(`发现新版本 v${res.version}`, `New version available: v${res.version}`),
+          );
+        } else if (!silent) {
+          logEvent(
+            "success",
+            t("更新", "Update"),
+            t("当前已是最新版本", "You are on the latest version"),
+          );
+        }
+      } catch (e) {
+        logEvent(
+          "error",
+          t("更新", "Update"),
+          t(`检查更新失败: ${String(e)}`, `Update check failed: ${String(e)}`),
+        );
+      } finally {
+        if (!silent) setCheckingUpdate(false);
+      }
+    },
+    [t],
+  );
 
   // 启动后自动检查更新（对应 Python 版启动弹窗）
   useEffect(() => {
@@ -83,24 +109,43 @@ export const App: React.FC = () => {
     const upd = updateRef.current;
     if (!upd) return;
     setUpdateBusy(true);
-    logEvent("info", "更新", `开始下载 v${upd.version}...`);
+    logEvent(
+      "info",
+      t("更新", "Update"),
+      t(`开始下载 v${upd.version}...`, `Downloading v${upd.version}...`),
+    );
     try {
       let downloaded = 0;
       await upd.downloadAndInstall((event) => {
         if (event.event === "Started") {
-          setUpdateProgress("开始下载更新包...");
+          setUpdateProgress(t("开始下载更新包...", "Downloading update package..."));
         } else if (event.event === "Progress") {
           downloaded += event.data.chunkLength;
-          setUpdateProgress(`已下载 ${(downloaded / 1024 / 1024).toFixed(1)} MB`);
+          setUpdateProgress(
+            t(
+              `已下载 ${(downloaded / 1024 / 1024).toFixed(1)} MB`,
+              `Downloaded ${(downloaded / 1024 / 1024).toFixed(1)} MB`,
+            ),
+          );
         } else if (event.event === "Finished") {
-          setUpdateProgress("下载完成，正在安装...");
+          setUpdateProgress(t("下载完成，正在安装...", "Download finished, installing..."));
         }
       });
-      setUpdateProgress("更新已安装，请重启应用生效。");
-      logEvent("success", "更新", "更新已安装，重启后生效");
+      setUpdateProgress(
+        t("更新已安装，请重启应用生效。", "Update installed. Restart the app to apply."),
+      );
+      logEvent(
+        "success",
+        t("更新", "Update"),
+        t("更新已安装，重启后生效", "Update installed; restart to apply"),
+      );
     } catch (e) {
-      setUpdateProgress(`更新失败: ${String(e)}`);
-      logEvent("error", "更新", `更新失败: ${String(e)}`);
+      setUpdateProgress(t(`更新失败: ${String(e)}`, `Update failed: ${String(e)}`));
+      logEvent(
+        "error",
+        t("更新", "Update"),
+        t(`更新失败: ${String(e)}`, `Update failed: ${String(e)}`),
+      );
     } finally {
       setUpdateBusy(false);
     }
@@ -182,7 +227,8 @@ export const App: React.FC = () => {
     }
   };
 
-  const pageLabel = MENU_ITEMS.find((m) => m.key === activePage)?.label ?? "";
+  const current = MENU_ITEMS.find((m) => m.key === activePage);
+  const pageLabel = current ? t(current.labelZh, current.labelEn) : "";
 
   return (
     <div className="h-full flex flex-col bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-zinc-100">
@@ -212,7 +258,7 @@ export const App: React.FC = () => {
           onLater={() => {
             setUpdateInfo(null);
             setUpdateProgress("");
-            logEvent("info", "更新", "已选择稍后提醒");
+            logEvent("info", t("更新", "Update"), t("已选择稍后提醒", "Remind me later"));
           }}
         />
       )}

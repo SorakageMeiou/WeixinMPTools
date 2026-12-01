@@ -1,11 +1,11 @@
 {
-    "version":  "2.0.0",
-    "notes":  "WeixinMP Tools 2.0\n- 长图拼接：自定义宽度 / 下方图对齐 / 白色·黑色·透明背景 / JPEG 输出 / 批量拼接\n- 水印：图片水印、字体选择、0-360° 旋转、10 种位置、批量处理\n- 裁剪：8 种固定比例 + 自定义宽高 + 整目录批量\n- 压缩：包含子目录、PNG 自动转 JPEG 策略\n- 格式转换：1-100 输出质量滑块\n- 文章助手：粘贴链接抓取标题/公众号/发布时间/正文，导出 Markdown·HTML·TXT\n- 外壳：启动自动检查更新弹窗、底部状态栏、操作日志面板、快捷键帮助（F1）",
-    "pub_date":  "2026-11-30T17:04:02Z",
-    "platforms":  {
-                      "windows-x86_64":  {
-                                             "signature":  "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTSW5VcGpGaUcrcXROamQvTjExS0REQXFTNG5WWW1QdGFWaytOMmIyYURuZGZYTzFEMzdLVUJydFBqYlAyTTQwbWFVM1lHTTJBcWhJakZ6d1JIRzFOaDUzcm40MGxsNWcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MDU4MDE4CWZpbGU6V2VpeGluTVAgVG9vbHNfMi4wLjBfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjIuMC4wClQvVG1lZ1dmTnlJdnp4T0VaZWdicm5tUU8zalJmOFp0dExjNlFzY2cxRWZsVzhaTWpXTEdqTWh4UjFaNEZwZzlnd3dxOHllNnRpdUpJMU1lWE13N0RBPT0K",
-                                             "url":  "https://github.com/SorakageMeiou/WeixinMPTools/releases/download/v2.0/WeixinMP-Tools_2.0_x64-setup.exe"
-                                         }
-                  }
+    "version": "2.0.0",
+    "notes": "WeixinMP Tools 2.0\n- 长图拼接：自定义宽度 / 下方图对齐 / 白色·黑色·透明背景 / JPEG 输出 / 批量拼接\n- 水印：文字水印 + 图片水印、5 种字体、0-360° 旋转、10 种位置、满屏平铺、批量处理\n- 裁剪：8 种固定比例 + 自定义宽高 + 整目录批量\n- 压缩：包含子目录、PNG 自动转 JPEG 策略\n- 格式转换：1-100 输出质量滑块\n- 文章助手：粘贴链接抓取标题/公众号/发布时间/正文，中英加空格、清理空行、死链检测，导出 Markdown·HTML·TXT\n- AI 智能抠图：ONNX Runtime + U2NetP 本地推理，支持批量\n- 中英双语界面：设置页可切换中文 / English，全程生效\n- 外壳：启动自动检查更新弹窗、底部状态栏（版本显示 2.0）、操作日志面板、快捷键帮助（F1）",
+    "pub_date": "2026-11-30T17:31:53Z",
+    "platforms": {
+        "windows-x86_64": {
+            "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTSW5VcGpGaUcrcW5UZ2Jaa043NG1HS2pLM2FPRFA5OXV2UHo5TWg3d0dEdXlVaXhVVy9vQjZxeUZ2QVAzRHB1T3RsQzBkbzA5bE5FNG5PZ3ZxUGJLbDEySlREOG5CZFFFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MDU5ODg3CWZpbGU6V2VpeGluTVAgVG9vbHNfMi4wLjBfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjIuMC4wCm9iSjJkVEtnZWdKYm1aTXIzTDUzWU9IdCs1SVNaL0pEVUNJTm0rdjdOR2RsVUd1cm5WZXlWVzFYU0hIK3VtTHVQeWxCSzMzWG45ZWx4dzd0MmZZVENRPT0K",
+            "url": "https://github.com/SorakageMeiou/WeixinMPTools/releases/download/v2.0/WeixinMP-Tools_2.0_x64-setup.exe"
+        }
+    }
 }

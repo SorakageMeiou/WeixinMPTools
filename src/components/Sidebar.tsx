@@ -15,6 +15,7 @@ import {
   Blocks,
   Settings,
 } from "lucide-react";
+import { useT } from "../i18n";
 
 export type PageKey =
   | "stitch"
@@ -38,23 +39,30 @@ interface SidebarProps {
 
 const AUTHOR_GITHUB = "https://github.com/SorakageMeiou";
 
-export const MENU_ITEMS: { key: PageKey; label: string; icon: React.FC<{ className?: string }> }[] = [
-  { key: "stitch", label: "长图拼接", icon: Combine },
-  { key: "split", label: "长图切图", icon: Scissors },
-  { key: "card", label: "配图美化", icon: Palette },
-  { key: "extract", label: "封面提取", icon: Link2 },
-  { key: "compress", label: "图片压缩", icon: Minimize2 },
-  { key: "matting", label: "AI 智能抠图", icon: Sparkles },
-  { key: "watermark", label: "添加水印", icon: Droplets },
-  { key: "crop", label: "自由裁剪", icon: Crop },
-  { key: "convert", label: "格式转换", icon: RefreshCw },
-  { key: "resize", label: "尺寸调整", icon: Scaling },
-  { key: "article", label: "文章辅助", icon: FileText },
-  { key: "modules", label: "扩展模块", icon: Blocks },
-  { key: "settings", label: "系统设置", icon: Settings },
+export const MENU_ITEMS: {
+  key: PageKey;
+  labelZh: string;
+  labelEn: string;
+  icon: React.FC<{ className?: string }>;
+}[] = [
+  { key: "stitch", labelZh: "长图拼接", labelEn: "Stitch", icon: Combine },
+  { key: "split", labelZh: "长图切图", labelEn: "Split", icon: Scissors },
+  { key: "card", labelZh: "配图美化", labelEn: "Beautify", icon: Palette },
+  { key: "extract", labelZh: "封面提取", labelEn: "Cover", icon: Link2 },
+  { key: "compress", labelZh: "图片压缩", labelEn: "Compress", icon: Minimize2 },
+  { key: "matting", labelZh: "AI 智能抠图", labelEn: "AI Matting", icon: Sparkles },
+  { key: "watermark", labelZh: "添加水印", labelEn: "Watermark", icon: Droplets },
+  { key: "crop", labelZh: "自由裁剪", labelEn: "Crop", icon: Crop },
+  { key: "convert", labelZh: "格式转换", labelEn: "Convert", icon: RefreshCw },
+  { key: "resize", labelZh: "尺寸调整", labelEn: "Resize", icon: Scaling },
+  { key: "article", labelZh: "文章辅助", labelEn: "Article", icon: FileText },
+  { key: "modules", labelZh: "扩展模块", labelEn: "Modules", icon: Blocks },
+  { key: "settings", labelZh: "系统设置", labelEn: "Settings", icon: Settings },
 ];
 
 export const Sidebar: React.FC<SidebarProps> = ({ active, onSelect }) => {
+  const t = useT();
+
   const handleOpenAuthor = () => {
     openUrl(AUTHOR_GITHUB).catch(() => {
       window.open(AUTHOR_GITHUB, "_blank", "noopener,noreferrer");
@@ -76,7 +84,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ active, onSelect }) => {
       </div>
 
       <nav className="flex-1 overflow-y-auto px-3 pb-3 space-y-0.5">
-        {MENU_ITEMS.map(({ key, label, icon: Icon }) => {
+        {MENU_ITEMS.map(({ key, labelZh, labelEn, icon: Icon }) => {
           const isActive = active === key;
           return (
             <button
@@ -89,7 +97,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ active, onSelect }) => {
               }`}
             >
               <Icon className="w-4 h-4 shrink-0" />
-              <span>{label}</span>
+              <span>{t(labelZh, labelEn)}</span>
             </button>
           );
         })}
@@ -113,7 +121,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ active, onSelect }) => {
               <div className="text-xs font-semibold text-slate-800 dark:text-zinc-200 truncate">
                 SorakageMeiou
               </div>
-              <div className="text-[11px] text-slate-400 dark:text-zinc-500">GitHub 主页</div>
+              <div className="text-[11px] text-slate-400 dark:text-zinc-500">
+                {t("GitHub 主页", "GitHub profile")}
+              </div>
             </div>
           </div>
           <span className="text-xs text-slate-400 group-hover:text-emerald-600 dark:group-hover:text-emerald-400">

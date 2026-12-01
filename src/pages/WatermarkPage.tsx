@@ -4,25 +4,9 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { join } from "@tauri-apps/api/path";
 import { Droplets, FolderOpen, Save, Image as ImageIcon, Type, Layers } from "lucide-react";
-import {
-  runWatermark,
-  type WatermarkKind,
-  type WatermarkPosition,
-} from "../api/tauri";
+import { runWatermark, type WatermarkKind, type WatermarkPosition } from "../api/tauri";
 import { useSettingsStore } from "../stores/useSettingsStore";
-
-const POSITIONS: { key: WatermarkPosition; label: string }[] = [
-  { key: "top-left", label: "左上" },
-  { key: "top-center", label: "上中" },
-  { key: "top-right", label: "右上" },
-  { key: "center-left", label: "左中" },
-  { key: "center", label: "居中" },
-  { key: "center-right", label: "右中" },
-  { key: "bottom-left", label: "左下" },
-  { key: "bottom-center", label: "下中" },
-  { key: "bottom-right", label: "右下" },
-  { key: "tile", label: "满屏平铺" },
-];
+import { useT } from "../i18n";
 
 const FONTS = ["微软雅黑", "宋体", "黑体", "Arial", "Times New Roman"];
 const PRESET_COLORS = ["#ffffff", "#000000", "#e2e8f0", "#ef4444", "#f59e0b"];
@@ -33,6 +17,7 @@ const fileStem = (p: string) => {
 };
 
 export const WatermarkPage: React.FC = () => {
+  const t = useT();
   const { watermarkText, watermarkSize, watermarkOpacity, update } = useSettingsStore();
   const [kind, setKind] = useState<WatermarkKind>("text");
   const [position, setPosition] = useState<WatermarkPosition>("bottom-right");
@@ -45,10 +30,23 @@ export const WatermarkPage: React.FC = () => {
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const POSITIONS: { key: WatermarkPosition; label: string }[] = [
+    { key: "top-left", label: t("左上", "Top left") },
+    { key: "top-center", label: t("上中", "Top center") },
+    { key: "top-right", label: t("右上", "Top right") },
+    { key: "center-left", label: t("左中", "Middle left") },
+    { key: "center", label: t("居中", "Center") },
+    { key: "center-right", label: t("右中", "Middle right") },
+    { key: "bottom-left", label: t("左下", "Bottom left") },
+    { key: "bottom-center", label: t("下中", "Bottom center") },
+    { key: "bottom-right", label: t("右下", "Bottom right") },
+    { key: "tile", label: t("满屏平铺", "Tile") },
+  ];
+
   const pickImage = async () => {
     const selected = await open({
       multiple: false,
-      filters: [{ name: "图片", extensions: ["jpg", "jpeg", "png", "webp"] }],
+      filters: [{ name: t("图片", "Images"), extensions: ["jpg", "jpeg", "png", "webp"] }],
     });
     if (typeof selected === "string") setImagePath(selected);
   };
@@ -56,7 +54,7 @@ export const WatermarkPage: React.FC = () => {
   const pickLogo = async () => {
     const selected = await open({
       multiple: false,
-      filters: [{ name: "水印图片", extensions: ["png", "jpg", "jpeg", "webp"] }],
+      filters: [{ name: t("水印图片", "Watermark image"), extensions: ["png", "jpg", "jpeg", "webp"] }],
     });
     if (typeof selected === "string") setLogoPath(selected);
   };
@@ -81,15 +79,15 @@ export const WatermarkPage: React.FC = () => {
     const ext = "png";
     const outPath = await save({
       defaultPath: `${fileStem(imagePath)}_watermarked.${ext}`,
-      filters: [{ name: "PNG 图片", extensions: [ext] }],
+      filters: [{ name: t("PNG 图片", "PNG image"), extensions: [ext] }],
     });
     if (!outPath) return;
     setBusy(true);
     try {
       const saved = await runWatermark(baseRequest(imagePath, outPath));
-      setStatus(`水印导出成功: ${saved}`);
+      setStatus(t(`水印导出成功: ${saved}`, `Watermark saved: ${saved}`));
     } catch (e) {
-      setStatus(`导出失败: ${String(e)}`);
+      setStatus(t(`导出失败: ${String(e)}`, `Export failed: ${String(e)}`));
     } finally {
       setBusy(false);
     }
@@ -98,25 +96,38 @@ export const WatermarkPage: React.FC = () => {
   const handleBatch = async () => {
     const files = await open({
       multiple: true,
-      filters: [{ name: "图片", extensions: ["jpg", "jpeg", "png", "webp"] }],
+      filters: [{ name: t("图片", "Images"), extensions: ["jpg", "jpeg", "png", "webp"] }],
     });
     const list = Array.isArray(files) ? files : typeof files === "string" ? [files] : [];
     if (list.length === 0) return;
-    const dir = await open({ directory: true, title: "选择批量输出文件夹" });
+    const dir = await open({
+      directory: true,
+      title: t("选择批量输出文件夹", "Choose output folder"),
+    });
     if (typeof dir !== "string") return;
     setBusy(true);
-    setStatus(`批量处理中 0 / ${list.length}`);
+    setStatus(t(`批量处理中 0 / ${list.length}`, `Processing 0 / ${list.length}`));
     let ok = 0;
     try {
       for (let i = 0; i < list.length; i += 1) {
         const out = await join(dir, `${fileStem(list[i])}_watermarked.png`);
         await runWatermark(baseRequest(list[i], out));
         ok += 1;
-        setStatus(`批量处理中 ${ok} / ${list.length}`);
+        setStatus(t(`批量处理中 ${ok} / ${list.length}`, `Processing ${ok} / ${list.length}`));
       }
-      setStatus(`批量水印完成：${ok} / ${list.length} 张 → ${dir}`);
+      setStatus(
+        t(
+          `批量水印完成：${ok} / ${list.length} 张 → ${dir}`,
+          `Batch done: ${ok} / ${list.length} → ${dir}`,
+        ),
+      );
     } catch (e) {
-      setStatus(`批量处理中断（已成功 ${ok} 张）: ${String(e)}`);
+      setStatus(
+        t(
+          `批量处理中断（已成功 ${ok} 张）: ${String(e)}`,
+          `Batch interrupted (${ok} done): ${String(e)}`,
+        ),
+      );
     } finally {
       setBusy(false);
     }
@@ -138,15 +149,15 @@ export const WatermarkPage: React.FC = () => {
     <div className="h-full flex gap-5">
       <div className="w-[21rem] shrink-0 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl p-5 space-y-3.5 overflow-y-auto">
         <h2 className="text-lg font-bold flex items-center gap-2">
-          <Droplets className="w-5 h-5 text-sky-500" /> 添加水印
+          <Droplets className="w-5 h-5 text-sky-500" /> {t("添加水印", "Watermark")}
         </h2>
 
         {/* 水印类型 */}
         <div className="grid grid-cols-2 gap-2">
           {(
             [
-              ["text", "文字水印", Type],
-              ["image", "图片水印", ImageIcon],
+              ["text", t("文字水印", "Text"), Type],
+              ["image", t("图片水印", "Image"), ImageIcon],
             ] as const
           ).map(([v, label, Icon]) => (
             <button
@@ -166,7 +177,7 @@ export const WatermarkPage: React.FC = () => {
         {kind === "text" ? (
           <>
             <div>
-              <label className="text-xs font-medium block mb-1">水印文字</label>
+              <label className="text-xs font-medium block mb-1">{t("水印文字", "Watermark text")}</label>
               <input
                 value={watermarkText}
                 onChange={(e) => update("watermarkText", e.target.value)}
@@ -175,7 +186,7 @@ export const WatermarkPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="text-xs font-medium block mb-1">字体</label>
+              <label className="text-xs font-medium block mb-1">{t("字体", "Font")}</label>
               <select
                 value={fontFamily}
                 onChange={(e) => setFontFamily(e.target.value)}
@@ -190,7 +201,7 @@ export const WatermarkPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="text-xs font-medium block mb-1.5">文字颜色</label>
+              <label className="text-xs font-medium block mb-1.5">{t("文字颜色", "Text color")}</label>
               <div className="flex items-center gap-2">
                 {PRESET_COLORS.map((c) => (
                   <button
@@ -213,7 +224,7 @@ export const WatermarkPage: React.FC = () => {
 
             <div>
               <div className="flex justify-between text-xs mb-1">
-                <span>字号</span>
+                <span>{t("字号", "Font size")}</span>
                 <span>{watermarkSize} px</span>
               </div>
               <input
@@ -233,11 +244,13 @@ export const WatermarkPage: React.FC = () => {
               className="w-full py-2 rounded-lg border border-dashed border-slate-300 dark:border-zinc-700 text-xs flex items-center justify-center gap-1.5"
             >
               <ImageIcon className="w-3.5 h-3.5" />
-              {logoPath ? fileStem(logoPath) : "选择水印图片 (建议透明 PNG)"}
+              {logoPath
+                ? fileStem(logoPath)
+                : t("选择水印图片 (建议透明 PNG)", "Choose watermark image (transparent PNG)")}
             </button>
             <div>
               <div className="flex justify-between text-xs mb-1">
-                <span>相对原图宽度</span>
+                <span>{t("相对原图宽度", "Relative to image width")}</span>
                 <span>{Math.round(imageScale * 100)}%</span>
               </div>
               <input
@@ -254,7 +267,7 @@ export const WatermarkPage: React.FC = () => {
         )}
 
         <div>
-          <label className="text-xs font-medium block mb-1.5">水印位置</label>
+          <label className="text-xs font-medium block mb-1.5">{t("水印位置", "Position")}</label>
           <div className="grid grid-cols-3 gap-1.5">
             {POSITIONS.map((p) => (
               <button
@@ -274,7 +287,7 @@ export const WatermarkPage: React.FC = () => {
 
         <div>
           <div className="flex justify-between text-xs mb-1">
-            <span>旋转角度</span>
+            <span>{t("旋转角度", "Rotation")}</span>
             <span>{rotation}°</span>
           </div>
           <input
@@ -290,7 +303,7 @@ export const WatermarkPage: React.FC = () => {
 
         <div>
           <div className="flex justify-between text-xs mb-1">
-            <span>不透明度</span>
+            <span>{t("不透明度", "Opacity")}</span>
             <span>{Math.round(watermarkOpacity * 100)}%</span>
           </div>
           <input
@@ -308,7 +321,8 @@ export const WatermarkPage: React.FC = () => {
           onClick={() => void pickImage()}
           className="w-full py-2.5 rounded-xl bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-900 text-sm font-medium flex items-center justify-center gap-1.5"
         >
-          <FolderOpen className="w-4 h-4" /> {imagePath ? "重新选择图片" : "选择图片"}
+          <FolderOpen className="w-4 h-4" />{" "}
+          {imagePath ? t("重新选择图片", "Choose another image") : t("选择图片", "Choose image")}
         </button>
 
         <button
@@ -316,7 +330,8 @@ export const WatermarkPage: React.FC = () => {
           onClick={() => void handleExport()}
           className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-sm font-semibold flex items-center justify-center gap-1.5"
         >
-          <Save className="w-4 h-4" /> {busy ? "处理中..." : "处理并保存"}
+          <Save className="w-4 h-4" />{" "}
+          {busy ? t("处理中...", "Processing...") : t("处理并保存", "Apply and save")}
         </button>
 
         <button
@@ -324,7 +339,7 @@ export const WatermarkPage: React.FC = () => {
           onClick={() => void handleBatch()}
           className="w-full py-2.5 rounded-xl border border-dashed border-slate-300 dark:border-zinc-700 hover:border-emerald-500 disabled:opacity-40 text-xs font-medium flex items-center justify-center gap-1.5"
         >
-          <Layers className="w-4 h-4" /> 批量添加水印
+          <Layers className="w-4 h-4" /> {t("批量添加水印", "Batch watermark")}
         </button>
 
         {imagePath && (
@@ -332,7 +347,7 @@ export const WatermarkPage: React.FC = () => {
             onClick={() => void revealItemInDir(imagePath)}
             className="w-full text-[11px] text-slate-500 hover:text-sky-600"
           >
-            在资源管理器中打开原图
+            {t("在资源管理器中打开原图", "Reveal original in Explorer")}
           </button>
         )}
 
@@ -344,7 +359,7 @@ export const WatermarkPage: React.FC = () => {
           <div className="relative inline-block max-h-full overflow-hidden rounded shadow-lg">
             <img
               src={convertFileSrc(imagePath)}
-              alt="水印预览"
+              alt={t("水印预览", "Preview")}
               className="max-h-[75vh] w-auto block"
             />
             {position === "tile" ? (
@@ -380,7 +395,9 @@ export const WatermarkPage: React.FC = () => {
             )}
           </div>
         ) : (
-          <p className="text-sm text-slate-400">选择图片以实时预览水印效果</p>
+          <p className="text-sm text-slate-400">
+            {t("选择图片以实时预览水印效果", "Choose an image to preview the watermark")}
+          </p>
         )}
       </div>
     </div>

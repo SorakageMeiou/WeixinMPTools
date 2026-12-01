@@ -11,6 +11,7 @@ import {
   type CompressSummary,
 } from "../api/tauri";
 import { useSettingsStore } from "../stores/useSettingsStore";
+import { useT } from "../i18n";
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -19,6 +20,7 @@ function formatSize(bytes: number): string {
 }
 
 export const CompressPage: React.FC = () => {
+  const t = useT();
   const { compressQuality, compressPngStrategy, compressIncludeSubdirs, update } =
     useSettingsStore();
   const [maxMb, setMaxMb] = useState(5.0);
@@ -29,12 +31,12 @@ export const CompressPage: React.FC = () => {
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState<CompressProgress | null>(null);
   const [summary, setSummary] = useState<CompressSummary | null>(null);
-  const [statusText, setStatusText] = useState("就绪");
+  const [statusText, setStatusText] = useState("");
 
   const addFiles = async () => {
     const selected = await open({
       multiple: true,
-      filters: [{ name: "图片", extensions: ["jpg", "jpeg", "png", "webp"] }],
+      filters: [{ name: t("图片", "Images"), extensions: ["jpg", "jpeg", "png", "webp"] }],
     });
     if (Array.isArray(selected)) {
       setFiles((prev) => Array.from(new Set([...prev, ...selected])));
@@ -58,7 +60,7 @@ export const CompressPage: React.FC = () => {
     setRunning(true);
     setProgress(null);
     setSummary(null);
-    setStatusText("正在批量压缩...");
+    setStatusText(t("正在批量压缩...", "Compressing..."));
     try {
       const res = await runCompressBatch(
         files,
@@ -70,19 +72,22 @@ export const CompressPage: React.FC = () => {
           keepHd1080,
           pngStrategy: compressPngStrategy,
         },
-        (p) => setProgress(p)
+        (p) => setProgress(p),
       );
       setSummary(res);
       setStatusText(
         res.cancelled
-          ? `已取消 (已完成 ${res.succeeded} 个)`
-          : `完成！成功 ${res.succeeded} 个，失败 ${res.failed} 个`
+          ? t(`已取消 (已完成 ${res.succeeded} 个)`, `Cancelled (${res.succeeded} done)`)
+          : t(
+              `完成！成功 ${res.succeeded} 个，失败 ${res.failed} 个`,
+              `Done: ${res.succeeded} succeeded, ${res.failed} failed`,
+            ),
       );
       if (res.succeeded === 1 && res.lastOutputDir) {
         await openPath(res.lastOutputDir).catch(() => {});
       }
     } catch (e) {
-      setStatusText(`压缩出错: ${String(e)}`);
+      setStatusText(t(`压缩出错: ${String(e)}`, `Compress failed: ${String(e)}`));
     } finally {
       setRunning(false);
     }
@@ -95,14 +100,14 @@ export const CompressPage: React.FC = () => {
     summary && summary.totalInputBytes > 0
       ? Math.max(
           0,
-          ((summary.totalInputBytes - summary.totalOutputBytes) / summary.totalInputBytes) * 100
+          ((summary.totalInputBytes - summary.totalOutputBytes) / summary.totalInputBytes) * 100,
         )
       : 0;
 
   return (
     <div className="h-full flex gap-5">
       <div className="w-80 shrink-0 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl p-5 space-y-5 overflow-y-auto">
-        <h2 className="text-lg font-bold">图片压缩</h2>
+        <h2 className="text-lg font-bold">{t("图片压缩", "Image compression")}</h2>
 
         <div className="p-3.5 rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-500/10 space-y-1.5">
           <label className="flex items-start gap-2.5 cursor-pointer">
@@ -114,10 +119,13 @@ export const CompressPage: React.FC = () => {
             />
             <div>
               <div className="text-xs font-bold text-emerald-800 dark:text-emerald-300 flex items-center gap-1">
-                <Sparkles className="w-3.5 h-3.5" /> 公众号大图清晰模式
+                <Sparkles className="w-3.5 h-3.5" /> {t("公众号大图清晰模式", "WeChat HD mode")}
               </div>
               <p className="text-[11px] text-emerald-700/80 dark:text-emerald-200/75 mt-0.5 leading-relaxed">
-                保证图片最大宽度为 1080px，超宽图片自动等比例高质量缩放，避免上传公众号被二次压缩变糊。
+                {t(
+                  "保证图片最大宽度为 1080px，超宽图片自动等比例高质量缩放，避免上传公众号被二次压缩变糊。",
+                  "Keeps max width at 1080px; wider images are downscaled with high quality to avoid re-compression blur.",
+                )}
               </p>
             </div>
           </label>
@@ -125,7 +133,7 @@ export const CompressPage: React.FC = () => {
 
         <div>
           <div className="flex justify-between text-xs mb-1">
-            <span>目标质量</span>
+            <span>{t("目标质量", "Target quality")}</span>
             <span className="font-mono">{compressQuality}</span>
           </div>
           <input
@@ -139,7 +147,9 @@ export const CompressPage: React.FC = () => {
         </div>
 
         <div>
-          <label className="text-xs font-medium block mb-1">单图最大体积 (MB)</label>
+          <label className="text-xs font-medium block mb-1">
+            {t("单图最大体积 (MB)", "Max size per image (MB)")}
+          </label>
           <input
             type="number"
             step="0.5"
@@ -151,11 +161,11 @@ export const CompressPage: React.FC = () => {
         </div>
 
         <div>
-          <label className="text-xs font-medium block mb-1.5">输出格式</label>
+          <label className="text-xs font-medium block mb-1.5">{t("输出格式", "Output format")}</label>
           <div className="grid grid-cols-3 gap-1.5">
             {(
               [
-                ["原图格式", "Original"],
+                [t("原图格式", "Original"), "Original"],
                 ["Jpg", "Jpg"],
                 ["WebP", "WebP"],
               ] as const
@@ -176,12 +186,12 @@ export const CompressPage: React.FC = () => {
         </div>
 
         <div>
-          <label className="text-xs font-medium block mb-1.5">PNG 处理策略</label>
+          <label className="text-xs font-medium block mb-1.5">{t("PNG 处理策略", "PNG strategy")}</label>
           <div className="grid grid-cols-2 gap-1.5">
             {(
               [
-                ["auto", "自动转 JPEG", "体积更小"],
-                ["keep", "保持 PNG", "保留透明"],
+                ["auto", t("自动转 JPEG", "Convert to JPEG"), t("体积更小", "Smaller")],
+                ["keep", t("保持 PNG", "Keep PNG"), t("保留透明", "Keep alpha")],
               ] as const
             ).map(([value, label, hint]) => (
               <button
@@ -207,7 +217,7 @@ export const CompressPage: React.FC = () => {
             onChange={(e) => update("compressIncludeSubdirs", e.target.checked)}
             className="accent-emerald-600"
           />
-          包含子目录
+          {t("包含子目录", "Include subfolders")}
         </label>
 
         <label className="flex items-center gap-2 text-sm cursor-pointer">
@@ -217,7 +227,7 @@ export const CompressPage: React.FC = () => {
             onChange={(e) => setStripExif(e.target.checked)}
             className="accent-emerald-600"
           />
-          移除 Exif 元数据（隐私保护）
+          {t("移除 Exif 元数据（隐私保护）", "Strip EXIF metadata (privacy)")}
         </label>
       </div>
 
@@ -227,13 +237,13 @@ export const CompressPage: React.FC = () => {
             onClick={addFiles}
             className="px-3.5 py-2 rounded-xl bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-900 text-xs font-medium flex items-center gap-1.5"
           >
-            <FilePlus2 className="w-4 h-4" /> 添加文件
+            <FilePlus2 className="w-4 h-4" /> {t("添加文件", "Add files")}
           </button>
           <button
             onClick={addFolder}
             className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-zinc-800 text-xs font-medium flex items-center gap-1.5"
           >
-            <FolderOpen className="w-4 h-4" /> 添加文件夹
+            <FolderOpen className="w-4 h-4" /> {t("添加文件夹", "Add folder")}
           </button>
           <button
             onClick={() => {
@@ -242,7 +252,7 @@ export const CompressPage: React.FC = () => {
             }}
             className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-zinc-800 text-xs flex items-center gap-1"
           >
-            <Trash2 className="w-4 h-4" /> 清空
+            <Trash2 className="w-4 h-4" /> {t("清空", "Clear")}
           </button>
 
           <div className="ml-auto flex items-center gap-2">
@@ -251,7 +261,7 @@ export const CompressPage: React.FC = () => {
                 onClick={() => cancelCompressTask()}
                 className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-semibold flex items-center gap-1.5"
               >
-                <Square className="w-3.5 h-3.5" /> 取消任务
+                <Square className="w-3.5 h-3.5" /> {t("取消任务", "Cancel")}
               </button>
             ) : (
               <button
@@ -259,7 +269,7 @@ export const CompressPage: React.FC = () => {
                 onClick={handleRun}
                 className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs font-semibold flex items-center gap-1.5"
               >
-                <Play className="w-3.5 h-3.5" /> 开始压缩 ({files.length})
+                <Play className="w-3.5 h-3.5" /> {t(`开始压缩 (${files.length})`, `Compress (${files.length})`)}
               </button>
             )}
           </div>
@@ -267,7 +277,7 @@ export const CompressPage: React.FC = () => {
 
         <div className="flex-1 overflow-y-auto rounded-xl border border-slate-200 dark:border-zinc-800 p-3 font-mono text-xs space-y-1 bg-slate-50 dark:bg-zinc-950">
           {files.length === 0 ? (
-            <p className="text-slate-400">暂无待处理图片...</p>
+            <p className="text-slate-400">{t("暂无待处理图片...", "No images queued...")}</p>
           ) : (
             files.map((f) => (
               <div key={f} className="truncate text-slate-600 dark:text-zinc-300">
@@ -280,16 +290,18 @@ export const CompressPage: React.FC = () => {
         {summary && summary.succeeded > 0 && (
           <div className="flex items-center justify-between px-4 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-xs">
             <div className="flex items-center gap-4 text-emerald-800 dark:text-emerald-300 font-mono">
-              <span>压缩前: {formatSize(summary.totalInputBytes)}</span>
-              <span>压缩后: {formatSize(summary.totalOutputBytes)}</span>
-              <span className="font-bold">节省 {savedPercent.toFixed(1)}%</span>
+              <span>{t("压缩前", "Before")}: {formatSize(summary.totalInputBytes)}</span>
+              <span>{t("压缩后", "After")}: {formatSize(summary.totalOutputBytes)}</span>
+              <span className="font-bold">
+                {t(`节省 ${savedPercent.toFixed(1)}%`, `Saved ${savedPercent.toFixed(1)}%`)}
+              </span>
             </div>
             {summary.lastOutputDir && (
               <button
                 onClick={() => openPath(summary.lastOutputDir!).catch(() => {})}
                 className="text-emerald-700 dark:text-emerald-300 font-semibold flex items-center gap-1 hover:underline"
               >
-                打开输出目录 <ExternalLink className="w-3.5 h-3.5" />
+                {t("打开输出目录", "Open output folder")} <ExternalLink className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
@@ -297,7 +309,7 @@ export const CompressPage: React.FC = () => {
 
         <div className="space-y-1.5">
           <div className="flex justify-between text-xs text-slate-500">
-            <span>{statusText}</span>
+            <span>{statusText || t("就绪", "Ready")}</span>
             {progress && (
               <span>
                 {progress.completed} / {progress.total} ({pct}%)
